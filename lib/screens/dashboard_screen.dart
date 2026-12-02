@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/ble_link.dart';
+import '../services/patient_store.dart';
 import '../widgets/menu_card.dart';
 import '../widgets/device_status_bar.dart';
 
@@ -12,6 +13,7 @@ import 'strength_test_mode_screen.dart';
 import 'trajectory_mode_screen.dart';
 import 'ankle_moment_screen.dart';
 import 'patients_screen.dart';
+import 'patient_history_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   final String patientName;
@@ -307,6 +309,35 @@ class DashboardScreen extends StatelessWidget {
                     letterSpacing: 1.1,
                     color: Color(0xFF64748B),
                   ),
+                ),
+
+                const SizedBox(height: 14),
+
+                // =========================================================
+                // PATIENT HISTORY
+                // =========================================================
+
+                MenuCard(
+                  icon: Icons.history_rounded,
+                  title: 'Patient History',
+                  subtitle: 'Motions and strength tests for this patient',
+                  color: Colors.teal,
+                  onTap: () {
+                    final patient = PatientStore.instance.activePatient.value;
+                    if (patient == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Select a patient first.'),
+                        ),
+                      );
+                      return;
+                    }
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => PatientHistoryScreen(patient: patient),
+                      ),
+                    );
+                  },
                 ),
 
                 const SizedBox(height: 14),

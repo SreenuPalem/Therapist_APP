@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/patient_store.dart';
 import 'add_patient_screen.dart';
 import 'bluetooth_screen.dart';
+import 'patient_history_screen.dart';
 
 class PatientsScreen extends StatefulWidget {
   final String therapistName;
@@ -173,6 +174,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
     }
 
     final selectedPatient = matchingPatients.first;
+
+    PatientStore.instance.setActivePatient(selectedPatient);
 
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -873,9 +876,28 @@ class _PatientsScreenState extends State<PatientsScreen> {
               onSelected: (value) {
                 if (value == 'delete') {
                   _deletePatient(patient);
+                } else if (value == 'history') {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => PatientHistoryScreen(patient: patient),
+                    ),
+                  );
                 }
               },
               itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'history',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.history_rounded,
+                        color: Color(0xFF0878D9),
+                      ),
+                      SizedBox(width: 8),
+                      Text('History'),
+                    ],
+                  ),
+                ),
                 PopupMenuItem(
                   value: 'delete',
                   child: Row(

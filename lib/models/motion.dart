@@ -43,11 +43,16 @@ class SavedMotion {
   final DateTime createdAt;
   final List<MotionSample> samples;
 
+  /// Patient this motion was recorded for. Null for motions recorded before
+  /// per-patient history existed, or ones unlinked when a patient was deleted.
+  String? patientId;
+
   SavedMotion({
     required this.id,
     required this.name,
     required this.createdAt,
     required this.samples,
+    this.patientId,
   });
 
   int get sampleCount => samples.length;
@@ -56,6 +61,7 @@ class SavedMotion {
         'id': id,
         'name': name,
         'createdAt': createdAt.toIso8601String(),
+        if (patientId != null) 'patientId': patientId,
         'samples': samples.map((s) => s.toJson()).toList(),
       };
 
@@ -66,6 +72,7 @@ class SavedMotion {
         samples: (j['samples'] as List)
             .map((e) => MotionSample.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList(),
+        patientId: j['patientId'] as String?,
       );
 }
 

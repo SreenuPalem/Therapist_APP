@@ -17,10 +17,18 @@ class MotionStorage {
     return dir;
   }
 
-  Future<SavedMotion> save(String name, List<MotionSample> samples) async {
+  Future<SavedMotion> save(
+    String name,
+    List<MotionSample> samples, {
+    String? patientId,
+  }) async {
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     final motion = SavedMotion(
-      id: id, name: name, createdAt: DateTime.now(), samples: samples,
+      id: id,
+      name: name,
+      createdAt: DateTime.now(),
+      samples: samples,
+      patientId: patientId,
     );
     final dir = await _motionsDir();
     await File('${dir.path}/$id.json').writeAsString(jsonEncode(motion.toJson()));
@@ -41,6 +49,29 @@ class MotionStorage {
     }
     motions.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return motions;
+  }
+
+  /// Motions recorded for one patient, newest first.
+  Future<List<SavedMotion>> listForPatient(String patientId) async {
+    final all = await listAll();
+    return all.where((m) => m.patientId == patientId).toList();
+  }
+
+  /// Removes the patient link from every motion recorded for [patientId].
+  Future<void> unlinkPatient(String patientId) async {
+    final dir = await _motionsDir();
+    final files = dir.listSync().whereType<File>().where((f) => f.path.endsWith('.json'));
+    for (final f in files) {
+      try {
+        final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+        if (j['patientId'] == patientId) {
+          j.remove('patientId');
+          await f.writeAsString(jsonEncode(j));
+        }
+      } catch (_) {
+        // Skip corrupted/unreadable motion files.
+      }
+    }
   }
 
   Future<void> delete(String id) async {

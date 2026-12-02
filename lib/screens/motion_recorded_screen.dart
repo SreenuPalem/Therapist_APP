@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/motion.dart';
 import '../services/motion_smoother.dart';
 import '../services/motion_storage.dart';
+import '../services/patient_store.dart';
 import '../widgets/device_status_bar.dart';
 
 class MotionRecordedScreen extends StatefulWidget {
@@ -104,6 +105,7 @@ class _MotionRecordedScreenState
       await MotionStorage.instance.save(
         name,
         samplesToSave,
+        patientId: PatientStore.instance.activePatient.value?.id,
       );
 
       if (!mounted) {

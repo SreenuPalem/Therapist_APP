@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../services/ble_link.dart';
 import '../widgets/live_line_chart.dart';
+import '../models/strength_test_result.dart';
+import '../services/strength_session_recorder.dart';
 
 /// Elastic strength mode.
 ///
@@ -39,6 +41,13 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
   StreamSubscription<List<double>>? _sampleSub;
   StreamSubscription<String>? _lineSub;
 
+  final _recorder = StrengthSessionRecorder(
+    type: StrengthTestType.elastic,
+    // Samples arrive as LC1, LC2, LC3, which this screen shows as X, Z, Y.
+    channelLabels: const ['X', 'Z', 'Y'],
+  );
+  Map<String, dynamic> _parameters = const {};
+
   bool _running = false;
   bool _starting = false;
   bool _stopping = false;
@@ -59,6 +68,8 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
     // SD,w1,w2,w3 is already routed by BleLink to strengthSamples.
     _sampleSub = BleLink.instance.strengthSamples.listen((sample) {
       if (!mounted || sample.length != 3) return;
+
+      _recorder.add(sample);
 
       setState(() {
         // LC1 = X, LC2 = Z, LC3 = Y
@@ -156,6 +167,12 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
         }
       });
 
+      _parameters = {
+        'initialThresholdKg': initial,
+        'incrementKgPer100Steps': increment,
+      };
+      _recorder.start();
+
       if (!mounted) return;
       setState(() {
         _running = true;
@@ -187,11 +204,18 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
       );
     } catch (_) {}
 
+    final saved = await _recorder.finish(parameters: _parameters);
+
     if (!mounted) return;
     setState(() {
       _running = false;
       _stopping = false;
     });
+    if (saved != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Elastic test saved to patient history.')),
+      );
+    }
   }
 
   @override
@@ -201,6 +225,9 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
 
     if (_running) {
       unawaited(BleLink.instance.send('ELASTIC_STOP'));
+    }
+    if (_recorder.isRecording) {
+      unawaited(_recorder.finish(completed: false, parameters: _parameters));
     }
 
     _initialCtrl.dispose();
