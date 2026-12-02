@@ -5,6 +5,7 @@ import '../services/patient_store.dart';
 import 'add_patient_screen.dart';
 import 'bluetooth_screen.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class PatientsScreen extends StatefulWidget {
   final String therapistName;
@@ -21,8 +22,8 @@ class PatientsScreen extends StatefulWidget {
 }
 
 class _PatientsScreenState extends State<PatientsScreen> {
-  static const Color primaryBlue = Color(0xFF0878D9);
-  static const Color darkBlue = Color(0xFF092653);
+  static const Color primaryBlue = AppColors.primary;
+  static const Color darkBlue = AppColors.navy;
   static const Color lightBlue = Color(0xFFEAF5FF);
   static const Color background = AppColors.background;
 
@@ -117,7 +118,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
+              backgroundColor: AppColors.danger,
               foregroundColor: Colors.white,
             ),
             onPressed: () =>
@@ -211,8 +212,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
   Widget _buildLogo() {
   return Image.asset(
     'assets/anthera_logo.png',
-    width: 230,
-    height: 75,
+    width: 110,
+    height: 30,
     fit: BoxFit.contain,
     alignment: Alignment.centerLeft,
     errorBuilder: (_, __, ___) {
@@ -235,23 +236,110 @@ class _PatientsScreenState extends State<PatientsScreen> {
   // ---------------------------------------------------------
 
   Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-      child: Row(
-        children: [
-          Expanded(child: _buildLogo()),
-          const SizedBox(width: 10),
-          _headerIcon(
-            Icons.notifications_none_rounded,
-            onTap: () {},
-            showDot: true,
-          ),
-          const SizedBox(width: 10),
-          _headerIcon(
-            Icons.person_outline_rounded,
-            onTap: () {},
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      decoration: BoxDecoration(
+        gradient: AppColors.heroGradient,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.navy.withOpacity(0.25),
+            blurRadius: 26,
+            offset: const Offset(0, 12),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -60,
+              top: -60,
+              child: Container(
+                width: 200,
+                height: 200,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(colors: [
+                    AppColors.sky.withOpacity(0.35),
+                    AppColors.sky.withOpacity(0),
+                  ]),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 16, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(AppRadii.pill),
+                        ),
+                        child: _buildLogo(),
+                      ),
+                      const Spacer(),
+                      _headerIcon(
+                        Icons.notifications_none_rounded,
+                        onTap: () {},
+                        showDot: true,
+                      ),
+                      const SizedBox(width: 8),
+                      _headerIcon(
+                        Icons.person_outline_rounded,
+                        onTap: () {},
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  Text(
+                    'Welcome back,',
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.75),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.therapistName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      StatusPill(
+                        label: widget.selectedSystem,
+                        color: AppColors.sky,
+                        onDark: true,
+                      ),
+                      const StatusPill(
+                        label: 'Manage patients & sessions',
+                        color: Color(0xFF4ADE80),
+                        onDark: true,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -263,32 +351,30 @@ class _PatientsScreenState extends State<PatientsScreen> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(30),
+      borderRadius: BorderRadius.circular(AppRadii.md),
       child: Stack(
         children: [
           Container(
-            width: 43,
-            height: 43,
-            decoration: const BoxDecoration(
-              color: Color(0xFFE5F2FF),
-              shape: BoxShape.circle,
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              border: Border.all(color: Colors.white.withOpacity(0.18)),
             ),
-            child: Icon(
-              icon,
-              color: darkBlue,
-              size: 25,
-            ),
+            child: Icon(icon, color: Colors.white, size: 22),
           ),
           if (showDot)
             Positioned(
-              right: 2,
-              top: 2,
+              right: 9,
+              top: 9,
               child: Container(
-                width: 9,
-                height: 9,
-                decoration: const BoxDecoration(
-                  color: Colors.red,
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF6B6B),
                   shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.navy, width: 1.5),
                 ),
               ),
             ),
@@ -302,47 +388,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
   // ---------------------------------------------------------
 
   Widget _buildWelcomeSection() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Welcome,',
-            style: TextStyle(
-              color: darkBlue,
-              fontSize: 20,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-
-          const SizedBox(height: 3),
-
-          Text(
-            widget.therapistName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: darkBlue,
-              fontSize: 29,
-              fontWeight: FontWeight.w900,
-              height: 1.2,
-            ),
-          ),
-
-          const SizedBox(height: 5),
-
-          const Text(
-            'Manage patients and therapy sessions',
-            style: TextStyle(
-              color: Color(0xFF435B7A),
-              fontSize: 16,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
-    );
+    // Greeting now lives in the hero header.
+    return const SizedBox(height: 18);
   }
 
   // ---------------------------------------------------------
@@ -350,82 +397,43 @@ class _PatientsScreenState extends State<PatientsScreen> {
   // ---------------------------------------------------------
 
   Widget _buildSearchField() {
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            height: 56,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(
-                color: AppColors.border,
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x180878D9),
-                  blurRadius: 12,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: TextField(
-              controller: searchController,
-              onChanged: (value) {
-                setState(() {
-                  searchQuery = value;
-                });
-              },
-              decoration: InputDecoration(
-                hintText: 'Search patient by name or ID',
-                hintStyle: const TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 14,
-                ),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  size: 28,
-                  color: Color(0xFF526780),
-                ),
-                suffixIcon: searchQuery.isNotEmpty
-                    ? IconButton(
-                        onPressed: () {
-                          searchController.clear();
-                          setState(() {
-                            searchQuery = '';
-                          });
-                        },
-                        icon: const Icon(Icons.close),
-                      )
-                    : null,
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(
-                  vertical: 17,
-                ),
-              ),
-            ),
-          ),
+    return Container(
+      height: 54,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
+      ),
+      child: TextField(
+        controller: searchController,
+        onChanged: (value) {
+          setState(() {
+            searchQuery = value;
+          });
+        },
+        decoration: InputDecoration(
+          hintText: 'Search patient by name or ID',
+          hintStyle: const TextStyle(color: AppColors.faint, fontSize: 14.5),
+          prefixIcon: const Icon(Icons.search_rounded, size: 24, color: AppColors.primary),
+          suffixIcon: searchQuery.isNotEmpty
+              ? IconButton(
+                  onPressed: () {
+                    searchController.clear();
+                    setState(() {
+                      searchQuery = '';
+                    });
+                  },
+                  icon: const Icon(Icons.close_rounded),
+                )
+              : const Icon(Icons.tune_rounded, color: AppColors.muted),
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 16),
         ),
-
-        const SizedBox(width: 12),
-
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: AppColors.border,
-            ),
-          ),
-          child: const Icon(
-            Icons.tune_rounded,
-            color: darkBlue,
-            size: 26,
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -440,104 +448,64 @@ class _PatientsScreenState extends State<PatientsScreen> {
     required VoidCallback onTap,
     bool highlighted = false,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          height: 91,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            gradient: highlighted
-                ? const LinearGradient(
-                    colors: [
-                      Color(0xFF087BDD),
-                      Color(0xFF064A9C),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: highlighted ? AppColors.buttonGradient : null,
+        color: highlighted ? null : Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: highlighted ? Colors.transparent : AppColors.border),
+        boxShadow: highlighted ? AppShadows.raised : AppShadows.card,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(13),
+                    color: highlighted ? Colors.white.withOpacity(0.18) : AppColors.primarySoft,
+                  ),
+                  child: Icon(icon, color: highlighted ? Colors.white : AppColors.primary, size: 23),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: highlighted ? Colors.white : AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.2,
+                          color: highlighted ? Colors.white.withOpacity(0.8) : AppColors.muted,
+                        ),
+                      ),
                     ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  )
-                : null,
-            color: highlighted ? null : Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: highlighted
-                  ? Colors.transparent
-                  : const Color(0xFFE0ECF9),
+                  ),
+                ),
+              ],
             ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x140878D9),
-                blurRadius: 12,
-                offset: Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 51,
-                height: 51,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: highlighted
-                      ? const Color(0xFF268CE6)
-                      : lightBlue,
-                ),
-                child: Icon(
-                  icon,
-                  color: highlighted
-                      ? Colors.white
-                      : primaryBlue,
-                  size: 27,
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        color: highlighted
-                            ? Colors.white
-                            : darkBlue,
-                      ),
-                    ),
-
-                    const SizedBox(height: 4),
-
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        height: 1.2,
-                        color: highlighted
-                            ? const Color(0xFFE0EEFF)
-                            : const Color(0xFF526780),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              Icon(
-                Icons.chevron_right_rounded,
-                color: highlighted ? Colors.white : darkBlue,
-                size: 23,
-              ),
-            ],
           ),
         ),
       ),
@@ -551,7 +519,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 12,
       crossAxisSpacing: 12,
-      childAspectRatio: 2.05,
+      childAspectRatio: 2.1,
       children: [
         _buildActionCard(
           icon: Icons.groups_rounded,
@@ -612,36 +580,33 @@ class _PatientsScreenState extends State<PatientsScreen> {
         Row(
           children: [
             const Expanded(
-              child: Text(
-                "Today's Overview",
-                style: TextStyle(
-                  color: darkBlue,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+              child: SectionLabel("Today's Overview"),
             ),
 
-            const Icon(
-              Icons.calendar_month_rounded,
-              color: Color(0xFF16A66A),
-              size: 20,
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Icon(
+                Icons.calendar_month_rounded,
+                color: AppColors.primary,
+                size: 17,
+              ),
             ),
 
             const SizedBox(width: 5),
 
-            Text(
-              '${DateTime.now().day} ${_monthName(DateTime.now().month)} ${DateTime.now().year}',
-              style: const TextStyle(
-                fontSize: 11,
-                color: darkBlue,
-                fontWeight: FontWeight.w600,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                '${DateTime.now().day} ${_monthName(DateTime.now().month)} ${DateTime.now().year}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.muted,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
         ),
-
-        const SizedBox(height: 13),
 
         Row(
           children: [
@@ -650,8 +615,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 icon: Icons.groups_rounded,
                 value: '$patientCount',
                 label: 'Patients',
-                color: const Color(0xFFE1F4FF),
-                iconColor: const Color(0xFF0786D7),
+                color: AppColors.primarySoft,
+                iconColor: AppColors.primary,
               ),
             ),
 
@@ -663,7 +628,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 value: '1',
                 label: 'Device type',
                 color: const Color(0xFFEDE7FF),
-                iconColor: const Color(0xFF7951D5),
+                iconColor: const Color(0xFF6D5BD0),
                 smallValue: true,
               ),
             ),
@@ -676,7 +641,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 value: selectedPatientId == null ? '0' : '1',
                 label: 'Selected',
                 color: const Color(0xFFE2F9EA),
-                iconColor: const Color(0xFF13A65D),
+                iconColor: AppColors.success,
               ),
             ),
           ],
@@ -703,55 +668,53 @@ class _PatientsScreenState extends State<PatientsScreen> {
     bool smallValue = false,
   }) {
     return Container(
-      height: 105,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 7,
-        vertical: 10,
-      ),
+      height: 108,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: iconColor.withValues(alpha: 0.16),
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x100878D9),
-            blurRadius: 9,
-            offset: Offset(0, 4),
-          ),
-        ],
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Icon(
-            icon,
-            color: iconColor,
-            size: 25,
-          ),
-
-          const SizedBox(height: 5),
-
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: darkBlue,
-              fontSize: smallValue ? 13 : 22,
-              fontWeight: FontWeight.w900,
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: iconColor.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
             ),
+            child: Icon(icon, color: iconColor, size: 19),
           ),
-
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: darkBlue,
-              fontSize: 10,
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.ink,
+                  fontSize: smallValue ? 18 : 24,
+                  height: 1.05,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -765,138 +728,123 @@ class _PatientsScreenState extends State<PatientsScreen> {
   Widget _buildPatientCard(Patient patient) {
     final isSelected = selectedPatientId == patient.id;
 
-    return InkWell(
-      onTap: () {
-        setState(() {
-          selectedPatientId = patient.id;
-        });
-      },
-      borderRadius: BorderRadius.circular(19),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        margin: const EdgeInsets.only(bottom: 11),
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(19),
-          border: Border.all(
-            color: isSelected
-                ? primaryBlue
-                : AppColors.border,
-            width: isSelected ? 1.8 : 1,
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x120878D9),
-              blurRadius: 12,
-              offset: Offset(0, 4),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            selectedPatientId = patient.id;
+          });
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.primarySoft : Colors.white,
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            border: Border.all(
+              color: isSelected ? AppColors.primary : AppColors.border,
+              width: isSelected ? 1.6 : 1,
             ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 53,
-              height: 53,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isSelected
-                    ? const Color(0xFFD9EDFF)
-                    : const Color(0xFFEAF3FF),
-              ),
-              child: Text(
-                _getInitials(patient.name),
-                style: const TextStyle(
-                  color: primaryBlue,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
+            boxShadow: isSelected ? AppShadows.raised : AppShadows.card,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  gradient: isSelected
+                      ? AppColors.buttonGradient
+                      : const LinearGradient(colors: [Color(0xFFE6F1FE), Color(0xFFD3E6FC)]),
+                ),
+                child: Text(
+                  _getInitials(patient.name),
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : AppColors.primary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
-            ),
-
-            const SizedBox(width: 13),
-
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    patient.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: darkBlue,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      patient.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                  ),
-
-                  const SizedBox(height: 5),
-
-                  Text(
-                    'ID: ${patient.id}',
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 11,
+                    const SizedBox(height: 5),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _metaChip('ID ${patient.id}'),
+                        _metaChip('${patient.age} yrs'),
+                        _metaChip(patient.gender),
+                      ],
                     ),
-                  ),
-
-                  const SizedBox(height: 3),
-
-                  Text(
-                    '${patient.age} years  •  ${patient.gender}',
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 11,
+                  ],
+                ),
+              ),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                child: Icon(
+                  isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                  key: ValueKey(isSelected),
+                  color: isSelected ? AppColors.primary : AppColors.faint,
+                  size: 24,
+                ),
+              ),
+              PopupMenuButton<String>(
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.more_vert, color: AppColors.muted),
+                onSelected: (value) {
+                  if (value == 'delete') {
+                    _deletePatient(patient);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete_outline, color: AppColors.danger),
+                        SizedBox(width: 8),
+                        Text('Delete', style: TextStyle(color: AppColors.danger)),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-
-            Icon(
-              isSelected
-                  ? Icons.check_circle_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              color: isSelected
-                  ? primaryBlue
-                  : const Color(0xFFA8B9CC),
-              size: 25,
-            ),
-
-            PopupMenuButton<String>(
-              padding: EdgeInsets.zero,
-              icon: const Icon(
-                Icons.more_vert,
-                color: Color(0xFF8495AA),
-              ),
-              onSelected: (value) {
-                if (value == 'delete') {
-                  _deletePatient(patient);
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'delete',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.delete_outline,
-                        color: Colors.red,
-                      ),
-                      SizedBox(width: 8),
-                      Text(
-                        'Delete',
-                        style: TextStyle(color: Colors.red),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _metaChip(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(color: AppColors.muted, fontSize: 11, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -918,9 +866,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
               child: Text(
                 'Your Patients',
                 style: TextStyle(
-                  color: darkBlue,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
+                  color: AppColors.ink,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
                 ),
               ),
             ),
@@ -977,10 +926,18 @@ class _PatientsScreenState extends State<PatientsScreen> {
       ),
       child: Column(
         children: [
-          const Icon(
-            Icons.people_outline_rounded,
-            size: 55,
-            color: Color(0xFF9BBBE5),
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: const Icon(
+              Icons.people_outline_rounded,
+              size: 38,
+              color: AppColors.primary,
+            ),
           ),
 
           const SizedBox(height: 12),
@@ -1033,73 +990,40 @@ class _PatientsScreenState extends State<PatientsScreen> {
     final hasSelection = selectedPatientId != null;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
-      decoration: const BoxDecoration(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      decoration: BoxDecoration(
         color: Colors.white,
-        border: Border(
-          top: BorderSide(
-            color: Color(0xFFE5EDF7),
-          ),
-        ),
+        border: const Border(top: BorderSide(color: AppColors.border)),
         boxShadow: [
           BoxShadow(
-            color: Color(0x100878D9),
-            blurRadius: 12,
-            offset: Offset(0, -4),
+            color: AppColors.navy.withOpacity(0.06),
+            blurRadius: 18,
+            offset: const Offset(0, -6),
           ),
         ],
       ),
       child: Row(
         children: [
           Expanded(
+            flex: 2,
             child: OutlinedButton.icon(
               onPressed: _addPatient,
-              icon: const Icon(Icons.add),
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
               label: const Text('Add Patient'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: primaryBlue,
-                side: const BorderSide(
-                  color: primaryBlue,
-                ),
-                minimumSize: const Size(0, 53),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.border, width: 1.3),
+                minimumSize: const Size(0, 54),
               ),
             ),
           ),
-
           const SizedBox(width: 12),
-
           Expanded(
-            child: ElevatedButton(
-              onPressed: hasSelection
-                  ? () => _continueWithPatient(patients)
-                  : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryBlue,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: const Color(0xFFD5DFEA),
-                disabledForegroundColor: Colors.white,
-                minimumSize: const Size(0, 53),
-                elevation: 3,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Continue',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  SizedBox(width: 8),
-                  Icon(Icons.arrow_forward_rounded),
-                ],
-              ),
+            flex: 3,
+            child: GradientButton(
+              label: 'Continue',
+              icon: Icons.arrow_forward_rounded,
+              onPressed: hasSelection ? () => _continueWithPatient(patients) : null,
             ),
           ),
         ],

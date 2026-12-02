@@ -4,6 +4,7 @@ import '../services/therapist_storage.dart';
 import 'register_screen.dart';
 import 'patients_screen.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -98,28 +99,26 @@ class _LoginScreenState extends State<LoginScreen> {
     Widget? suffix,
   }) {
     return InputDecoration(
-      hintText: label,
-      hintStyle: const TextStyle(
-        color: Color(0xFF5B6F8C),
-        fontSize: 15,
-        fontWeight: FontWeight.w500,
+      labelText: label,
+      prefixIcon: Padding(
+        padding: const EdgeInsets.only(left: 6),
+        child: Icon(icon, color: AppColors.primary, size: 22),
       ),
-      prefixIcon: Icon(icon, color: AppColors.muted, size: 23),
       suffixIcon: suffix,
       filled: true,
       fillColor: AppColors.surfaceMuted,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 17),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: BorderRadius.circular(AppRadii.md),
         borderSide: const BorderSide(color: AppColors.border),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: BorderRadius.circular(AppRadii.md),
         borderSide: const BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(32),
-        borderSide: const BorderSide(color: primaryBlue, width: 1.5),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        borderSide: const BorderSide(color: primaryBlue, width: 1.6),
       ),
     );
   }
@@ -134,100 +133,145 @@ class _LoginScreenState extends State<LoginScreen> {
     final selected = selectedSystem == system;
 
     return Expanded(
-      child: InkWell(
+      child: GestureDetector(
         onTap: () {
           setState(() {
             selectedSystem = system;
             error = null;
           });
         },
-        borderRadius: BorderRadius.circular(20),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          height: 210,
-          padding: const EdgeInsets.fromLTRB(10, 9, 10, 12),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
+            gradient: selected ? AppColors.heroGradient : null,
+            color: selected ? null : AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadii.lg),
             border: Border.all(
-              color: selected ? primaryBlue : AppColors.border,
-              width: selected ? 2 : 1,
+              color: selected ? Colors.transparent : AppColors.border,
+              width: 1.2,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: primaryBlue.withOpacity(selected ? 0.15 : 0.07),
-                blurRadius: 13,
-                offset: const Offset(0, 5),
-              ),
-            ],
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: AppColors.primary.withOpacity(0.35),
+                      blurRadius: 22,
+                      offset: const Offset(0, 10),
+                    ),
+                  ]
+                : AppShadows.card,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(13),
-                  child: Container(
-                    width: double.infinity,
-                    color: AppColors.background,
-                    child: Image.asset(
-                      image,
-                      fit: BoxFit.contain,
-                      alignment: Alignment.center,
-                      errorBuilder: (_, __, ___) => const Icon(
-                        Icons.precision_manufacturing_outlined,
-                        size: 54,
-                        color: primaryBlue,
+              Stack(
+                children: [
+                  AspectRatio(
+                    aspectRatio: 1.25,
+                    child: Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(AppRadii.md),
+                      ),
+                      padding: const EdgeInsets.all(4),
+                      child: Image.asset(
+                        image,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.precision_manufacturing_outlined,
+                          size: 54,
+                          color: primaryBlue,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'THERABOT',
-                maxLines: 1,
-                style: const TextStyle(
-                  color: darkBlue,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: pro ? AppColors.primary : primaryBlue,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  pro ? 'PRO' : 'STANDARD',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.3,
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: AnimatedScale(
+                      scale: selected ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          color: AppColors.success,
+                          shape: BoxShape.circle,
+                        ),
+                        padding: const EdgeInsets.all(3),
+                        child: const Icon(Icons.check_rounded,
+                            color: Colors.white, size: 15),
+                      ),
+                    ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'THERABOT',
+                            maxLines: 1,
+                            overflow: TextOverflow.fade,
+                            softWrap: false,
+                            style: TextStyle(
+                              color: selected ? Colors.white : darkBlue,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? Colors.white.withOpacity(0.18)
+                                : (pro
+                                    ? AppColors.navy
+                                    : AppColors.primarySoft),
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
+                          ),
+                          child: Text(
+                            pro ? 'PRO' : 'STD',
+                            style: TextStyle(
+                              color: selected || pro
+                                  ? Colors.white
+                                  : AppColors.primary,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: selected
+                            ? Colors.white.withOpacity(0.78)
+                            : AppColors.muted,
+                        fontSize: 11.5,
+                        height: 1.25,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: darkBlue,
-                  fontSize: 11.5,
-                  height: 1.2,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              if (selected)
-                const Align(
-                  alignment: Alignment.bottomRight,
-                  child: Icon(Icons.check_circle, color: primaryBlue, size: 17),
-                ),
             ],
           ),
         ),
@@ -238,274 +282,296 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: paleBlue,
-      body: Stack(
-        children: [
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFFFFFFFF),
-                    AppColors.background,
-                    Color(0xFFE4F1FF),
-                  ],
-                ),
+      backgroundColor: AppColors.background,
+      body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        child: Column(
+          children: [
+            // ---------------- HERO HEADER ----------------
+            Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                gradient: AppColors.heroGradient,
+                borderRadius:
+                    BorderRadius.vertical(bottom: Radius.circular(36)),
               ),
-            ),
-          ),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(
-                        height: 68,
-                        child: Image.asset(
-                          'assets/anthera_logo.png',
-                          fit: BoxFit.contain,
-                        ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -70,
+                    top: -50,
+                    child: Container(
+                      width: 240,
+                      height: 240,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(colors: [
+                          AppColors.sky.withOpacity(0.35),
+                          AppColors.sky.withOpacity(0),
+                        ]),
                       ),
-                      const SizedBox(height: 22),
-                      const Text(
-                        'Sign In',
-                        style: TextStyle(
-                          color: darkBlue,
-                          fontSize: 31,
-                          height: 1.05,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.8,
-                        ),
-                      ),
-                      const SizedBox(height: 7),
-                      const Text(
-                        'Access your rehabilitation workspace',
-                        style: TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-
-                      // Existing mobile/password authentication remains unchanged.
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(16, 17, 16, 15),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.94),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: AppColors.border),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF367FC1).withOpacity(0.13),
-                              blurRadius: 19,
-                              offset: const Offset(0, 7),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TextField(
-                              controller: mobileCtrl,
-                              keyboardType: TextInputType.phone,
-                              textInputAction: TextInputAction.next,
-                              decoration: _inputDecoration(
-                                label: 'Mobile number',
-                                icon: Icons.phone_iphone_rounded,
-                              ),
-                            ),
-                            const SizedBox(height: 13),
-                            TextField(
-                              controller: passwordCtrl,
-                              obscureText: obscure,
-                              onSubmitted: (_) => _login(),
-                              decoration: _inputDecoration(
-                                label: 'Password',
-                                icon: Icons.lock_outline_rounded,
-                                suffix: IconButton(
-                                  onPressed: () {
-                                    setState(() => obscure = !obscure);
-                                  },
-                                  icon: Icon(
-                                    obscure
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                    color: AppColors.muted,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (error != null) ...[
-                              const SizedBox(height: 12),
-                              Container(
-                                padding: const EdgeInsets.all(11),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF1F1),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  error!,
-                                  style: const TextStyle(
-                                    color: Colors.redAccent,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 17),
-                            SizedBox(
-                              height: 53,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [AppColors.primaryBright, AppColors.primary],
-                                  ),
-                                  borderRadius: BorderRadius.circular(32),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: primaryBlue.withOpacity(0.22),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 5),
-                                    ),
-                                  ],
-                                ),
-                                child: ElevatedButton(
-                                  onPressed: loading ? null : _login,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                    shadowColor: Colors.transparent,
-                                    disabledBackgroundColor: Colors.transparent,
-                                    foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(32),
-                                    ),
-                                  ),
-                                  child: loading
-                                      ? const SizedBox(
-                                          width: 22,
-                                          height: 22,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.3,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : const Row(
-                                          mainAxisAlignment: MainAxisAlignment.center,
-                                          children: [
-                                            Text(
-                                              'Sign In',
-                                              style: TextStyle(
-                                                fontSize: 17,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                            SizedBox(width: 12),
-                                            Icon(Icons.arrow_forward_rounded, size: 25),
-                                          ],
-                                        ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            Row(
+                    ),
+                  ),
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 70),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 480),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Expanded(child: Divider(color: AppColors.border)),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                                  child: Text(
-                                    'or',
-                                    style: TextStyle(
-                                      color: Colors.blueGrey.shade700,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadii.pill),
+                                  ),
+                                  child: Image.asset('assets/anthera_logo.png',
+                                      height: 32),
+                                ),
+                                const SizedBox(height: 28),
+                                const Text(
+                                  'Welcome back',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 32,
+                                    height: 1.05,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -1,
                                   ),
                                 ),
-                                const Expanded(child: Divider(color: AppColors.border)),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Sign in to your rehabilitation workspace',
+                                  style: TextStyle(
+                                    color: Colors.white.withOpacity(0.75),
+                                    fontSize: 15,
+                                  ),
+                                ),
                               ],
                             ),
-                            const SizedBox(height: 12),
-                            SizedBox(
-                              height: 48,
-                              child: OutlinedButton.icon(
-                                onPressed: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => const RegisterScreen(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // ---------------- FORM CARD ----------------
+            Transform.translate(
+              offset: const Offset(0, -46),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(AppRadii.xl),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.navy.withOpacity(0.12),
+                                blurRadius: 40,
+                                offset: const Offset(0, 18),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  const Text(
+                                    'Choose your Therabot',
+                                    style: TextStyle(
+                                      color: darkBlue,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
                                     ),
-                                  );
-                                },
-                                icon: const Icon(Icons.person_add_alt_1_rounded),
-                                label: const Text('Create New Account'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: primaryBlue,
-                                  side: const BorderSide(color: primaryBlue, width: 1.4),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(30),
                                   ),
-                                  textStyle: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
+                                  const Spacer(),
+                                  if (selectedSystem != null)
+                                    StatusPill(
+                                      label: selectedSystem == 'Therabot Pro'
+                                          ? 'Pro'
+                                          : 'Standard',
+                                      color: AppColors.success,
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _productCard(
+                                    title: 'THERABOT STANDARD',
+                                    subtitle: 'For Homes & Rehab Centers',
+                                    image: 'assets/therabot-product.png',
+                                    system: 'Therabot Standard',
+                                    pro: false,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  _productCard(
+                                    title: 'THERABOT PRO',
+                                    subtitle: 'For Hospitals & Clinics',
+                                    image: 'assets/therabot-pro.png',
+                                    system: 'Therabot Pro',
+                                    pro: true,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 22),
+
+                              // Existing mobile/password authentication remains unchanged.
+                              TextField(
+                                controller: mobileCtrl,
+                                keyboardType: TextInputType.phone,
+                                textInputAction: TextInputAction.next,
+                                decoration: _inputDecoration(
+                                  label: 'Mobile number',
+                                  icon: Icons.phone_iphone_rounded,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              TextField(
+                                controller: passwordCtrl,
+                                obscureText: obscure,
+                                onSubmitted: (_) => _login(),
+                                decoration: _inputDecoration(
+                                  label: 'Password',
+                                  icon: Icons.lock_outline_rounded,
+                                  suffix: IconButton(
+                                    onPressed: () {
+                                      setState(() => obscure = !obscure);
+                                    },
+                                    icon: Icon(
+                                      obscure
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                      color: AppColors.muted,
+                                    ),
                                   ),
                                 ),
                               ),
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 200),
+                                child: error == null
+                                    ? const SizedBox(height: 0)
+                                    : Container(
+                                        key: ValueKey(error),
+                                        margin: const EdgeInsets.only(top: 14),
+                                        padding: const EdgeInsets.all(12),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.dangerSoft,
+                                          borderRadius: BorderRadius.circular(
+                                              AppRadii.md),
+                                          border: Border.all(
+                                              color: AppColors.danger
+                                                  .withOpacity(0.25)),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const Icon(
+                                                Icons.error_outline_rounded,
+                                                color: AppColors.danger,
+                                                size: 19),
+                                            const SizedBox(width: 9),
+                                            Expanded(
+                                              child: Text(
+                                                error!,
+                                                style: const TextStyle(
+                                                  color: AppColors.danger,
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                              ),
+                              const SizedBox(height: 20),
+                              GradientButton(
+                                label: 'Sign In',
+                                icon: Icons.arrow_forward_rounded,
+                                loading: loading,
+                                onPressed: loading ? null : _login,
+                                height: 56,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Row(
+                          children: [
+                            const Expanded(
+                                child: Divider(color: AppColors.border)),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              child: Text(
+                                'New to BloomRehab?',
+                                style: TextStyle(
+                                  color: AppColors.muted,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
                             ),
+                            const Expanded(
+                                child: Divider(color: AppColors.border)),
                           ],
                         ),
-                      ),
-
-                      const SizedBox(height: 22),
-                      Row(
-                        children: [
-                          const Text(
-                            'Choose your Therabot',
-                            style: TextStyle(
-                              color: darkBlue,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w900,
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          height: 54,
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const RegisterScreen(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.person_add_alt_1_rounded),
+                            label: const Text('Create New Account'),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: primaryBlue,
+                              side: const BorderSide(
+                                  color: AppColors.border, width: 1.3),
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(AppRadii.md),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                          const Spacer(),
-                          if (selectedSystem != null)
-                            const Icon(Icons.check_circle, color: primaryBlue, size: 18),
-                        ],
-                      ),
-                      const SizedBox(height: 11),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _productCard(
-                            title: 'THERABOT STANDARD',
-                            subtitle: 'For Homes & Rehab Centers',
-                            image: 'assets/therabot-product.png',
-                            system: 'Therabot Standard',
-                            pro: false,
-                          ),
-                          const SizedBox(width: 12),
-                          _productCard(
-                            title: 'THERABOT PRO',
-                            subtitle: 'For Hospitals & Clinics',
-                            image: 'assets/therabot-pro.png',
-                            system: 'Therabot Pro',
-                            pro: true,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
