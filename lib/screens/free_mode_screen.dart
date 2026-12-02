@@ -521,13 +521,13 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
         height: 132,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          gradient: selected ? AppColors.heroGradient : null,
-          color: selected ? null : AppColors.surfaceMuted,
+          color: selected ? AppColors.primarySoft : AppColors.surfaceMuted,
           borderRadius: BorderRadius.circular(AppRadii.lg),
           border: Border.all(
-            color: selected ? Colors.transparent : AppColors.border,
+            color: selected ? AppColors.primary : AppColors.border,
+            width: selected ? 1.6 : 1,
           ),
-          boxShadow: selected ? AppShadows.raised : null,
+          boxShadow: selected ? AppShadows.card : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -538,7 +538,8 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: selected ? Colors.white.withOpacity(0.16) : AppColors.primarySoft,
+                    gradient: selected ? AppColors.buttonGradient : null,
+                    color: selected ? null : AppColors.primarySoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(icon, size: 21, color: selected ? Colors.white : AppColors.primary),
@@ -547,7 +548,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                 AnimatedOpacity(
                   opacity: selected ? 1 : 0,
                   duration: const Duration(milliseconds: 200),
-                  child: const Icon(Icons.check_circle_rounded, size: 20, color: AppColors.sky),
+                  child: const Icon(Icons.check_circle_rounded, size: 20, color: AppColors.primary),
                 ),
               ],
             ),
@@ -559,7 +560,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                 fontSize: 13.5,
                 height: 1.15,
                 fontWeight: FontWeight.w800,
-                color: selected ? Colors.white : AppColors.ink,
+                color: AppColors.ink,
               ),
             ),
             const SizedBox(height: 3),
@@ -570,7 +571,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
               style: TextStyle(
                 fontSize: 11,
                 height: 1.2,
-                color: selected ? Colors.white.withOpacity(0.75) : AppColors.muted,
+                color: AppColors.muted,
               ),
             ),
           ],
@@ -937,7 +938,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                             AppColors.success,
                           ]
                         : [
-                            AppColors.navy,
+                            AppColors.primaryBright,
                             AppColors.primary,
                           ],
                   ),

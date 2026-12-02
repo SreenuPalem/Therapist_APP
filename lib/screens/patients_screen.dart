@@ -235,110 +235,102 @@ class _PatientsScreenState extends State<PatientsScreen> {
   // ---------------------------------------------------------
 
   Widget _buildHeader() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      decoration: BoxDecoration(
-        gradient: AppColors.heroGradient,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.navy.withOpacity(0.25),
-            blurRadius: 26,
-            offset: const Offset(0, 12),
+    final hour = DateTime.now().hour;
+    final greeting = hour < 12
+        ? 'Good morning'
+        : (hour < 17 ? 'Good afternoon' : 'Good evening');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: _buildLogo(),
+              ),
+              const Spacer(),
+              _headerIcon(
+                Icons.notifications_none_rounded,
+                onTap: () {},
+                showDot: true,
+              ),
+              const SizedBox(width: 10),
+              _headerIcon(
+                Icons.person_outline_rounded,
+                onTap: () {},
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: AppColors.heroLight,
+              borderRadius: BorderRadius.circular(AppRadii.xl),
+              border: Border.all(color: const Color(0xFFD9E8FB)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '$greeting,',
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.therapistName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.ink,
+                          fontSize: 27,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.8,
+                          height: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          StatusPill(label: widget.selectedSystem, color: AppColors.primary),
+                          const StatusPill(label: 'Ready for sessions', color: AppColors.mint),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.buttonGradient,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: AppShadows.raised,
+                  ),
+                  child: const Icon(Icons.medical_services_outlined, color: Colors.white, size: 30),
+                ),
+              ],
+            ),
           ),
         ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        child: Stack(
-          children: [
-            Positioned(
-              right: -60,
-              top: -60,
-              child: Container(
-                width: 200,
-                height: 200,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(colors: [
-                    AppColors.sky.withOpacity(0.35),
-                    AppColors.sky.withOpacity(0),
-                  ]),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 16, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                        ),
-                        child: _buildLogo(),
-                      ),
-                      const Spacer(),
-                      _headerIcon(
-                        Icons.notifications_none_rounded,
-                        onTap: () {},
-                        showDot: true,
-                      ),
-                      const SizedBox(width: 8),
-                      _headerIcon(
-                        Icons.person_outline_rounded,
-                        onTap: () {},
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  Text(
-                    'Welcome back,',
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.75),
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    widget.therapistName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.6,
-                      height: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      StatusPill(
-                        label: widget.selectedSystem,
-                        color: AppColors.sky,
-                        onDark: true,
-                      ),
-                      const StatusPill(
-                        label: 'Manage patients & sessions',
-                        color: Color(0xFF4ADE80),
-                        onDark: true,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -354,26 +346,27 @@ class _PatientsScreenState extends State<PatientsScreen> {
       child: Stack(
         children: [
           Container(
-            width: 42,
-            height: 42,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.12),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(AppRadii.md),
-              border: Border.all(color: Colors.white.withOpacity(0.18)),
+              border: Border.all(color: AppColors.border),
+              boxShadow: AppShadows.card,
             ),
-            child: Icon(icon, color: Colors.white, size: 22),
+            child: Icon(icon, color: AppColors.inkSoft, size: 22),
           ),
           if (showDot)
             Positioned(
-              right: 9,
-              top: 9,
+              right: 10,
+              top: 10,
               child: Container(
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B6B),
+                  color: AppColors.danger,
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.navy, width: 1.5),
+                  border: Border.all(color: Colors.white, width: 1.5),
                 ),
               ),
             ),
@@ -1050,53 +1043,81 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 _buildHeader(),
 
                 Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.only(bottom: 18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Welcome and therapist name
-                        _buildWelcomeSection(),
-
-                        // Search
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final wide = constraints.maxWidth >= 900;
+                      final side = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildQuickActions(),
+                          const SizedBox(height: 23),
+                          _buildOverview(patients.length),
+                        ],
+                      );
+                      if (wide) {
+                        return SingleChildScrollView(
+                          padding: const EdgeInsets.only(bottom: 18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildWelcomeSection(),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      flex: 3,
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          _buildSearchField(),
+                                          const SizedBox(height: 20),
+                                          _buildPatientList(patients),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 20),
+                                    Expanded(flex: 2, child: side),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          child: _buildSearchField(),
+                        );
+                      }
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.only(bottom: 18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Welcome and therapist name
+                            _buildWelcomeSection(),
+
+                            // Search
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              child: _buildSearchField(),
+                            ),
+
+                            const SizedBox(height: 20),
+
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              child: side,
+                            ),
+
+                            const SizedBox(height: 25),
+
+                            // Patient list
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              child: _buildPatientList(patients),
+                            ),
+                          ],
                         ),
-
-                        const SizedBox(height: 20),
-
-                        // Quick actions
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                          ),
-                          child: _buildQuickActions(),
-                        ),
-
-                        const SizedBox(height: 23),
-
-                        // Today's overview
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                          ),
-                          child: _buildOverview(patients.length),
-                        ),
-
-                        const SizedBox(height: 25),
-
-                        // Patient list
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                          ),
-                          child: _buildPatientList(patients),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
                 ),
 

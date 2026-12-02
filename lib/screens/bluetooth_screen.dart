@@ -1209,49 +1209,9 @@ class _BluetoothScreenState extends State<BluetoothScreen>
     required String label,
     required IconData icon,
     required VoidCallback onTap,
-    double height = 58,
+    double height = 56,
   }) {
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(AppRadii.md),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.18),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadii.md),
-            onTap: onTap,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: connected ? AppColors.success : AppColors.primary, size: 24),
-                const SizedBox(width: 12),
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: AppColors.navy,
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward_rounded, color: AppColors.navy, size: 20),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    return GradientButton(label: label, icon: icon, onPressed: onTap, height: height);
   }
 
   Widget _compactChoice({
@@ -1304,10 +1264,10 @@ class _BluetoothScreenState extends State<BluetoothScreen>
     return Tooltip(
       message: tooltip ?? '',
       child: Material(
-        color: Colors.white.withOpacity(0.12),
+        color: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadii.md),
-          side: BorderSide(color: Colors.white.withOpacity(0.18)),
+          side: const BorderSide(color: AppColors.border),
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadii.md),
@@ -1315,81 +1275,406 @@ class _BluetoothScreenState extends State<BluetoothScreen>
           child: SizedBox(
             width: 44,
             height: 44,
-            child: Icon(icon, color: Colors.white, size: 22),
+            child: Icon(icon, color: AppColors.inkSoft, size: 22),
           ),
         ),
       ),
     );
   }
 
-  Widget _setupTile({
+  Widget _stepRow({
+    required int number,
     required IconData icon,
     required String title,
     required String subtitle,
     bool done = false,
     VoidCallback? onTap,
-    Widget? bottom,
+    Widget? trailing,
+    bool last = false,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: done ? AppColors.success.withOpacity(0.35) : AppColors.border),
-        boxShadow: AppShadows.card,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadii.lg),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Timeline rail
+          SizedBox(
+            width: 34,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    _roundIcon(icon, size: 44),
-                    const Spacer(),
-                    if (done)
-                      const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 22)
-                    else if (onTap != null)
-                      Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: AppColors.primarySoft,
-                          borderRadius: BorderRadius.circular(8),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: done ? const LinearGradient(colors: [Color(0xFF34D399), AppColors.mint]) : null,
+                    color: done ? null : AppColors.primarySoft,
+                  ),
+                  child: done
+                      ? const Icon(Icons.check_rounded, color: Colors.white, size: 18)
+                      : Text('$number', style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w800, fontSize: 13)),
+                ),
+                if (!last)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      color: done ? AppColors.mint.withOpacity(0.5) : AppColors.border,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: last ? 0 : 12),
+              child: Material(
+                color: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                  side: BorderSide(color: done ? AppColors.mint.withOpacity(0.4) : AppColors.border),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: Icon(icon, color: AppColors.primary, size: 22),
                         ),
-                        child: const Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.primary),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: done ? AppColors.success : AppColors.muted,
-                    fontWeight: done ? FontWeight.w700 : FontWeight.w500,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                              const SizedBox(height: 2),
+                              Text(
+                                subtitle,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: done ? const Color(0xFF0F7F74) : AppColors.muted,
+                                  fontWeight: done ? FontWeight.w700 : FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (trailing != null)
+                          trailing
+                        else if (onTap != null)
+                          const Icon(Icons.chevron_right_rounded, color: AppColors.faint),
+                      ],
+                    ),
                   ),
                 ),
-                if (bottom != null) ...[
-                  const SizedBox(height: 12),
-                  bottom,
-                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _connectionCard(String patientLabel, String initials) {
+    final statusColor = connected ? AppColors.mint : (scanning ? AppColors.warning : AppColors.danger);
+    final statusText = connected
+        ? (connectedDeviceName ?? 'Connected')
+        : (scanning ? 'Searching for devices…' : 'Not connected');
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: AppColors.heroLight,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: const Color(0xFFD9E8FB)),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Patient row
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  gradient: AppColors.buttonGradient,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: initials.isEmpty
+                    ? const Icon(Icons.person_outline_rounded, color: Colors.white)
+                    : Text(initials, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(patientLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                    const SizedBox(height: 2),
+                    Text(widget.patientId.isEmpty ? 'Patient profile' : 'ID: ${widget.patientId}', style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const Icon(Icons.swap_horiz_rounded, size: 17),
+                label: const Text('Change'),
+                style: TextButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(color: AppColors.border),
+                  shape: const StadiumBorder(),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          // Device visual
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 74,
+                  height: 74,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      AnimatedBuilder(
+                        animation: animationController,
+                        builder: (context, _) => Container(
+                          width: 74,
+                          height: 74,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: statusColor.withOpacity(0.10),
+                          ),
+                        ),
+                      ),
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: statusColor.withOpacity(0.18),
+                        ),
+                      ),
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: statusColor),
+                        child: Icon(
+                          connected ? Icons.bluetooth_connected_rounded : Icons.bluetooth_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.selectedSystem, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                      const SizedBox(height: 6),
+                      StatusPill(label: statusText, color: statusColor),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: _openDeviceSheet,
+                  style: TextButton.styleFrom(textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  child: const Text('Change\nDevice', textAlign: TextAlign.center),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          // Bluetooth connect action
+          _gradientButton(
+            label: connected ? 'Device Connected' : (scanning ? 'Searching Devices' : 'Connect Device'),
+            icon: connected ? Icons.bluetooth_connected : Icons.bluetooth,
+            onTap: _openDeviceSheet,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _setupSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionLabel('Patient setup'),
+        _stepRow(
+          number: 1,
+          icon: Icons.home_outlined,
+          title: 'Home',
+          subtitle: homeCompleted ? 'Position confirmed' : 'Set home position',
+          done: homeCompleted,
+          onTap: _startHome,
+        ),
+        _stepRow(
+          number: 2,
+          icon: Icons.back_hand_outlined,
+          title: 'Hand Side',
+          subtitle: patientSide ?? 'Choose a side',
+          done: patientSide != null,
+          trailing: SizedBox(
+            width: 168,
+            child: Row(
+              children: [
+                _compactChoice(title: 'Left', value: 'Left', selected: patientSide, icon: Icons.swipe_left, onSelected: (v) => setState(() => patientSide = v)),
+                const SizedBox(width: 6),
+                _compactChoice(title: 'Right', value: 'Right', selected: patientSide, icon: Icons.swipe_right, onSelected: (v) => setState(() => patientSide = v)),
               ],
             ),
           ),
         ),
-      ),
+        _stepRow(
+          number: 3,
+          icon: Icons.accessibility_new_rounded,
+          title: 'Limb',
+          subtitle: patientLimb ?? 'Choose a limb',
+          done: patientLimb != null,
+          trailing: SizedBox(
+            width: 168,
+            child: Row(
+              children: [
+                _compactChoice(title: 'Arm', value: 'Arm', selected: patientLimb, icon: Icons.fitness_center, onSelected: (v) => setState(() => patientLimb = v)),
+                const SizedBox(width: 6),
+                _compactChoice(title: 'Leg', value: 'Leg', selected: patientLimb, icon: Icons.directions_walk, onSelected: (v) => setState(() => patientLimb = v)),
+              ],
+            ),
+          ),
+        ),
+        _stepRow(
+          number: 4,
+          icon: Icons.my_location_outlined,
+          title: 'Calibrate',
+          subtitle: calibrationCompleted ? 'Completed' : 'Set home & limits',
+          done: calibrationCompleted,
+          onTap: _startCalibration,
+          last: true,
+        ),
+        const SizedBox(height: 14),
+
+        // Keep the existing X/Y/Z limit inputs accessible without changing their validation.
+        _panel(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 14),
+              leading: _roundIcon(Icons.tune_rounded, size: 40),
+              title: const Text('Movement Limits (cm)', style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.w800, fontSize: 15)),
+              subtitle: const Text('Configure X, Y and Z minimum / maximum values', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _limitInput(axis: 'X', minController: xMinController, maxController: xMaxController),
+                    const SizedBox(width: 8),
+                    _limitInput(axis: 'Y', minController: yMinController, maxController: yMaxController),
+                    const SizedBox(width: 8),
+                    _limitInput(axis: 'Z', minController: zMinController, maxController: zMaxController),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
+
+        const SectionLabel('Start therapy'),
+        // Free Mode
+        Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          child: InkWell(
+            onTap: _openFreeMode,
+            borderRadius: BorderRadius.circular(AppRadii.xl),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      gradient: AppColors.buttonGradient,
+                      boxShadow: AppShadows.raised,
+                    ),
+                    child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 34),
+                  ),
+                  const SizedBox(width: 16),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Free Mode', style: TextStyle(color: AppColors.ink, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                        SizedBox(height: 3),
+                        Text('Move device freely with real-time control', style: TextStyle(color: AppColors.muted, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(11)),
+                    child: const Icon(Icons.arrow_forward_rounded, color: AppColors.primary, size: 20),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (scanError != null) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.dangerSoft,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              border: Border.all(color: AppColors.danger.withOpacity(0.25)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 19),
+                const SizedBox(width: 9),
+                Expanded(child: Text(scanError!, style: const TextStyle(color: AppColors.danger, fontSize: 12.5, fontWeight: FontWeight.w600))),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -1411,365 +1696,68 @@ class _BluetoothScreenState extends State<BluetoothScreen>
         child: Column(
           children: [
             Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  // ---------------- HERO HEADER ----------------
-                  Container(
-                    decoration: const BoxDecoration(
-                      gradient: AppColors.heroGradient,
-                      borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-                    ),
-                    child: SafeArea(
-                      bottom: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 22),
+              child: SafeArea(
+                bottom: false,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final wide = constraints.maxWidth >= 900;
+                    final header = Row(
+                      children: [
+                        _glassButton(
+                          icon: Icons.arrow_back_rounded,
+                          tooltip: 'Back',
+                          onTap: () => Navigator.of(context).maybePop(),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('DEVICE SETUP', style: TextStyle(color: AppColors.primary, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.6)),
+                              SizedBox(height: 2),
+                              Text('Connect Therabot', style: TextStyle(color: AppColors.ink, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
+                            ],
+                          ),
+                        ),
+                        _glassButton(
+                          icon: Icons.settings_outlined,
+                          tooltip: 'Device settings',
+                          onTap: _openDeviceSheet,
+                        ),
+                      ],
+                    );
+                    if (wide) {
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            header,
+                            const SizedBox(height: 20),
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _glassButton(
-                                  icon: Icons.arrow_back_rounded,
-                                  tooltip: 'Back',
-                                  onTap: () => Navigator.of(context).maybePop(),
-                                ),
-                                const SizedBox(width: 12),
-                                const Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'DEVICE SETUP',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 1.6,
-                                        ),
-                                      ),
-                                      SizedBox(height: 2),
-                                      Text(
-                                        'Connect Therabot',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.4,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                _glassButton(
-                                  icon: Icons.settings_outlined,
-                                  tooltip: 'Device settings',
-                                  onTap: _openDeviceSheet,
-                                ),
+                                Expanded(flex: 5, child: _connectionCard(patientLabel, initials)),
+                                const SizedBox(width: 24),
+                                Expanded(flex: 6, child: _setupSection()),
                               ],
-                            ),
-                            const SizedBox(height: 22),
-
-                            // Patient details
-                            Row(
-                              children: [
-                                Container(
-                                  width: 54,
-                                  height: 54,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: const LinearGradient(
-                                      colors: [AppColors.sky, AppColors.primaryBright],
-                                    ),
-                                    border: Border.all(color: Colors.white.withOpacity(0.5), width: 2),
-                                  ),
-                                  child: initials.isEmpty
-                                      ? const Icon(Icons.person_outline_rounded, color: Colors.white)
-                                      : Text(
-                                          initials,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 19,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                ),
-                                const SizedBox(width: 13),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        patientLabel,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.3,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        widget.patientId.isEmpty ? 'Patient profile' : 'ID: ${widget.patientId}',
-                                        style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 13),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                TextButton.icon(
-                                  onPressed: () => Navigator.of(context).maybePop(),
-                                  icon: const Icon(Icons.swap_horiz_rounded, size: 17),
-                                  label: const Text('Change'),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    backgroundColor: Colors.white.withOpacity(0.12),
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                    shape: const StadiumBorder(),
-                                    textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-
-                            // Selected device
-                            Container(
-                              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.08),
-                                borderRadius: BorderRadius.circular(AppRadii.lg),
-                                border: Border.all(color: Colors.white.withOpacity(0.14)),
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 42,
-                                    height: 42,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.14),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: const Icon(Icons.precision_manufacturing_outlined, color: Colors.white, size: 22),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          widget.selectedSystem,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white),
-                                        ),
-                                        const SizedBox(height: 5),
-                                        StatusPill(
-                                          label: connected
-                                              ? (connectedDeviceName ?? 'Connected')
-                                              : (scanning ? 'Searching…' : 'Not connected'),
-                                          color: connected
-                                              ? const Color(0xFF4ADE80)
-                                              : (scanning ? const Color(0xFFFFD166) : const Color(0xFFFCA5A5)),
-                                          onDark: true,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: _openDeviceSheet,
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: AppColors.sky,
-                                      textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-                                    ),
-                                    child: const Text('Change Device'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-
-                            // Bluetooth connect action
-                            _gradientButton(
-                              label: connected ? 'Device Connected' : (scanning ? 'Searching Devices' : 'Connect Device'),
-                              icon: connected ? Icons.bluetooth_connected : Icons.bluetooth,
-                              onTap: _openDeviceSheet,
                             ),
                           ],
                         ),
-                      ),
-                    ),
-                  ),
-
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      );
+                    }
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
                       children: [
-                        const SectionLabel('Patient setup'),
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                child: _setupTile(
-                                  icon: Icons.home_outlined,
-                                  title: 'Home',
-                                  subtitle: homeCompleted ? 'Position confirmed' : 'Set home position',
-                                  done: homeCompleted,
-                                  onTap: _startHome,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _setupTile(
-                                  icon: Icons.my_location_outlined,
-                                  title: 'Calibrate',
-                                  subtitle: calibrationCompleted ? 'Completed' : 'Set home & limits',
-                                  done: calibrationCompleted,
-                                  onTap: _startCalibration,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(
-                                child: _setupTile(
-                                  icon: Icons.back_hand_outlined,
-                                  title: 'Hand Side',
-                                  subtitle: patientSide ?? 'Choose a side',
-                                  bottom: Row(
-                                    children: [
-                                      _compactChoice(title: 'Left', value: 'Left', selected: patientSide, icon: Icons.swipe_left, onSelected: (v) => setState(() => patientSide = v)),
-                                      const SizedBox(width: 6),
-                                      _compactChoice(title: 'Right', value: 'Right', selected: patientSide, icon: Icons.swipe_right, onSelected: (v) => setState(() => patientSide = v)),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _setupTile(
-                                  icon: Icons.accessibility_new_rounded,
-                                  title: 'Limb',
-                                  subtitle: patientLimb ?? 'Choose a limb',
-                                  bottom: Row(
-                                    children: [
-                                      _compactChoice(title: 'Arm', value: 'Arm', selected: patientLimb, icon: Icons.fitness_center, onSelected: (v) => setState(() => patientLimb = v)),
-                                      const SizedBox(width: 6),
-                                      _compactChoice(title: 'Leg', value: 'Leg', selected: patientLimb, icon: Icons.directions_walk, onSelected: (v) => setState(() => patientLimb = v)),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Keep the existing X/Y/Z limit inputs accessible without changing their validation.
-                        _panel(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                          child: Theme(
-                            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                            child: ExpansionTile(
-                              tilePadding: EdgeInsets.zero,
-                              childrenPadding: const EdgeInsets.only(bottom: 14),
-                              leading: _roundIcon(Icons.tune_rounded, size: 40),
-                              title: const Text('Movement Limits (cm)', style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.w800, fontSize: 15)),
-                              subtitle: const Text('Configure X, Y and Z minimum / maximum values', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                              children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    _limitInput(axis: 'X', minController: xMinController, maxController: xMaxController),
-                                    const SizedBox(width: 8),
-                                    _limitInput(axis: 'Y', minController: yMinController, maxController: yMaxController),
-                                    const SizedBox(width: 8),
-                                    _limitInput(axis: 'Z', minController: zMinController, maxController: zMaxController),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-
-                        const SectionLabel('Start therapy'),
-                        // Free Mode
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(AppRadii.xl),
-                            gradient: AppColors.heroGradient,
-                            boxShadow: [
-                              BoxShadow(color: AppColors.navy.withOpacity(0.28), blurRadius: 24, offset: const Offset(0, 12)),
-                            ],
-                          ),
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              onTap: _openFreeMode,
-                              borderRadius: BorderRadius.circular(AppRadii.xl),
-                              child: Padding(
-                                padding: const EdgeInsets.all(18),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 60,
-                                      height: 60,
-                                      decoration: const BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        gradient: LinearGradient(colors: [AppColors.sky, AppColors.primaryBright]),
-                                      ),
-                                      child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 36),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          const Text('Free Mode', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
-                                          const SizedBox(height: 4),
-                                          Text('Move device freely with real-time control', style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 13)),
-                                        ],
-                                      ),
-                                    ),
-                                    const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 24),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (scanError != null) ...[
-                          const SizedBox(height: 14),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppColors.dangerSoft,
-                              borderRadius: BorderRadius.circular(AppRadii.md),
-                              border: Border.all(color: AppColors.danger.withOpacity(0.25)),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 19),
-                                const SizedBox(width: 9),
-                                Expanded(child: Text(scanError!, style: const TextStyle(color: AppColors.danger, fontSize: 12.5, fontWeight: FontWeight.w600))),
-                              ],
-                            ),
-                          ),
-                        ],
+                        header,
+                        const SizedBox(height: 18),
+                        _connectionCard(patientLabel, initials),
+                        const SizedBox(height: 24),
+                        _setupSection(),
                       ],
-                    ),
-                  ),
-                ],
+                    );
+                  },
+                ),
               ),
             ),
 
@@ -1778,7 +1766,7 @@ class _BluetoothScreenState extends State<BluetoothScreen>
               decoration: BoxDecoration(
                 color: Colors.white,
                 border: const Border(top: BorderSide(color: AppColors.border)),
-                boxShadow: [BoxShadow(color: AppColors.navy.withOpacity(0.06), blurRadius: 18, offset: const Offset(0, -6))],
+                boxShadow: [BoxShadow(color: AppColors.navy.withOpacity(0.05), blurRadius: 18, offset: const Offset(0, -6))],
               ),
               child: SafeArea(
                 top: false,

@@ -95,14 +95,14 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
           'Add Patient',
           style: TextStyle(
-            color: Colors.white,
+            color: AppColors.ink,
             fontWeight: FontWeight.w700,
           ),
         ),

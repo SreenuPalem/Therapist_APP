@@ -28,30 +28,24 @@ class BrandHero extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        gradient: AppColors.heroGradient,
+        gradient: AppColors.heroLight,
         borderRadius: BorderRadius.circular(AppRadii.xl),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.navy.withOpacity(0.25),
-            blurRadius: 26,
-            offset: const Offset(0, 12),
-          ),
-        ],
+        border: Border.all(color: const Color(0xFFD9E8FB)),
+        boxShadow: AppShadows.card,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppRadii.xl),
         child: Stack(
           children: [
-            // Soft sweeping arcs echoing the logo mark.
             Positioned(
-              right: -60,
-              top: -70,
-              child: _Glow(size: 220, opacity: 0.16),
+              right: -50,
+              top: -60,
+              child: _Glow(size: 200, opacity: 0.22),
             ),
             Positioned(
-              right: 40,
+              right: 60,
               bottom: -90,
-              child: _Glow(size: 180, opacity: 0.10),
+              child: _Glow(size: 160, opacity: 0.12),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
@@ -68,10 +62,10 @@ class BrandHero extends StatelessWidget {
                             if (eyebrow != null) ...[
                               Text(
                                 eyebrow!.toUpperCase(),
-                                style: TextStyle(
-                                  color: Colors.white.withOpacity(0.72),
+                                style: const TextStyle(
+                                  color: AppColors.primary,
                                   fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w800,
                                   letterSpacing: 1.6,
                                 ),
                               ),
@@ -80,8 +74,8 @@ class BrandHero extends StatelessWidget {
                             Text(
                               title,
                               style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 25,
+                                color: AppColors.ink,
+                                fontSize: 24,
                                 height: 1.15,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.6,
@@ -91,10 +85,10 @@ class BrandHero extends StatelessWidget {
                               const SizedBox(height: 8),
                               Text(
                                 subtitle!,
-                                style: TextStyle(
-                                  color: Colors.white.withOpacity(0.80),
+                                style: const TextStyle(
+                                  color: AppColors.muted,
                                   fontSize: 14,
-                                  height: 1.35,
+                                  height: 1.4,
                                 ),
                               ),
                             ],
@@ -107,14 +101,14 @@ class BrandHero extends StatelessWidget {
                       ] else if (icon != null) ...[
                         const SizedBox(width: 12),
                         Container(
-                          width: 52,
-                          height: 52,
+                          width: 54,
+                          height: 54,
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.14),
-                            borderRadius: BorderRadius.circular(AppRadii.md),
-                            border: Border.all(color: Colors.white.withOpacity(0.18)),
+                            gradient: AppColors.buttonGradient,
+                            borderRadius: BorderRadius.circular(AppRadii.md + 2),
+                            boxShadow: AppShadows.raised,
                           ),
-                          child: Icon(icon, color: Colors.white, size: 26),
+                          child: Icon(icon, color: Colors.white, size: 27),
                         ),
                       ],
                     ],
@@ -148,7 +142,7 @@ class _Glow extends StatelessWidget {
         shape: BoxShape.circle,
         gradient: RadialGradient(
           colors: [
-            AppColors.sky.withOpacity(opacity * 2.2),
+            AppColors.sky.withOpacity(opacity * 1.6),
             AppColors.sky.withOpacity(0),
           ],
         ),
@@ -398,14 +392,13 @@ class AppBarGradient extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
-          colors: [AppColors.navyDeep, AppColors.navy, AppColors.primary],
-          stops: [0.0, 0.55, 1.0],
+          colors: [Colors.white, Color(0xFFF2F8FF), Color(0xFFE6F1FE)],
         ),
+        border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
     );
   }
 }
-
 /// Live reading tile: colored accent bar, small label and a large value.
 class MetricTile extends StatelessWidget {
   final String label;

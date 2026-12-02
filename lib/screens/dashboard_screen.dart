@@ -102,9 +102,12 @@ class DashboardScreen extends StatelessWidget {
                 // =========================================================
                 Container(
                   decoration: const BoxDecoration(
-                    gradient: AppColors.heroGradient,
+                    gradient: AppColors.heroLight,
                     borderRadius: BorderRadius.vertical(
                       bottom: Radius.circular(32),
+                    ),
+                    border: Border(
+                      bottom: BorderSide(color: AppColors.border),
                     ),
                   ),
                   child: Stack(
@@ -118,7 +121,7 @@ class DashboardScreen extends StatelessWidget {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: RadialGradient(colors: [
-                              AppColors.sky.withOpacity(0.32),
+                              AppColors.sky.withOpacity(0.22),
                               AppColors.sky.withOpacity(0),
                             ]),
                           ),
@@ -140,6 +143,9 @@ class DashboardScreen extends StatelessWidget {
                                       color: Colors.white,
                                       borderRadius:
                                           BorderRadius.circular(AppRadii.pill),
+                                      border:
+                                          Border.all(color: AppColors.border),
+                                      boxShadow: AppShadows.card,
                                     ),
                                     child: Image.asset(
                                       'assets/anthera_logo.png',
@@ -150,7 +156,7 @@ class DashboardScreen extends StatelessWidget {
                                   const Text(
                                     'BloomRehab',
                                     style: TextStyle(
-                                      color: Colors.white,
+                                      color: AppColors.ink,
                                       fontWeight: FontWeight.w800,
                                       fontSize: 17,
                                       letterSpacing: -0.2,
@@ -160,12 +166,13 @@ class DashboardScreen extends StatelessWidget {
                                   IconButton(
                                     onPressed: () {},
                                     style: IconButton.styleFrom(
-                                      backgroundColor:
-                                          Colors.white.withOpacity(0.12),
+                                      backgroundColor: Colors.white,
+                                      side: const BorderSide(
+                                          color: AppColors.border),
                                     ),
                                     icon: const Icon(
                                       Icons.notifications_none_rounded,
-                                      color: Colors.white,
+                                      color: AppColors.primary,
                                     ),
                                   ),
                                 ],
@@ -186,9 +193,10 @@ class DashboardScreen extends StatelessWidget {
                                         ],
                                       ),
                                       border: Border.all(
-                                        color: Colors.white.withOpacity(0.5),
-                                        width: 2,
+                                        color: Colors.white,
+                                        width: 3,
                                       ),
+                                      boxShadow: AppShadows.raised,
                                     ),
                                     child: Text(
                                       _initials,
@@ -208,8 +216,7 @@ class DashboardScreen extends StatelessWidget {
                                         Text(
                                           'CURRENT PATIENT',
                                           style: TextStyle(
-                                            color:
-                                                Colors.white.withOpacity(0.7),
+                                            color: AppColors.primary,
                                             fontSize: 11,
                                             fontWeight: FontWeight.w800,
                                             letterSpacing: 1.5,
@@ -221,7 +228,7 @@ class DashboardScreen extends StatelessWidget {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
-                                            color: Colors.white,
+                                            color: AppColors.ink,
                                             fontSize: 25,
                                             fontWeight: FontWeight.w800,
                                             letterSpacing: -0.6,
@@ -243,9 +250,8 @@ class DashboardScreen extends StatelessWidget {
                                         size: 18),
                                     label: const Text('Change'),
                                     style: TextButton.styleFrom(
-                                      foregroundColor: Colors.white,
-                                      backgroundColor:
-                                          Colors.white.withOpacity(0.12),
+                                      foregroundColor: AppColors.primary,
+                                      backgroundColor: AppColors.primarySoft,
                                       shape: const StadiumBorder(),
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 12, vertical: 10),
@@ -257,12 +263,11 @@ class DashboardScreen extends StatelessWidget {
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.08),
+                                  color: Colors.white,
                                   borderRadius:
                                       BorderRadius.circular(AppRadii.md),
-                                  border: Border.all(
-                                    color: Colors.white.withOpacity(0.14),
-                                  ),
+                                  border: Border.all(color: AppColors.border),
+                                  boxShadow: AppShadows.card,
                                 ),
                                 child: Row(
                                   children: [
@@ -271,8 +276,8 @@ class DashboardScreen extends StatelessWidget {
                                           ? Icons.bluetooth_connected_rounded
                                           : Icons.bluetooth_disabled_rounded,
                                       color: connected
-                                          ? const Color(0xFF4ADE80)
-                                          : const Color(0xFFFCA5A5),
+                                          ? AppColors.success
+                                          : AppColors.danger,
                                       size: 22,
                                     ),
                                     const SizedBox(width: 10),
@@ -284,7 +289,7 @@ class DashboardScreen extends StatelessWidget {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          color: Colors.white,
+                                          color: AppColors.ink,
                                           fontWeight: FontWeight.w700,
                                           fontSize: 14,
                                         ),
@@ -293,9 +298,8 @@ class DashboardScreen extends StatelessWidget {
                                     StatusPill(
                                       label: connected ? 'Ready' : 'Offline',
                                       color: connected
-                                          ? const Color(0xFF4ADE80)
-                                          : const Color(0xFFFCA5A5),
-                                      onDark: true,
+                                          ? AppColors.success
+                                          : AppColors.danger,
                                     ),
                                   ],
                                 ),

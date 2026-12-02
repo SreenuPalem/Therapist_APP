@@ -1575,7 +1575,7 @@ class _PlayMotionListScreenState
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back,
-            color: Colors.white,
+            color: AppColors.ink,
           ),
           onPressed: () {
             Navigator.of(context).pop();
@@ -1589,7 +1589,7 @@ class _PlayMotionListScreenState
             Text(
               'Play Motion',
               style: TextStyle(
-                color: Colors.white,
+                color: AppColors.ink,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -1597,7 +1597,7 @@ class _PlayMotionListScreenState
               'Select, configure and play your motions',
               style: TextStyle(
                 fontSize: 11,
-                color: Colors.white70,
+                color: AppColors.muted,
                 fontWeight:
                     FontWeight.normal,
               ),

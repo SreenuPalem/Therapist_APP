@@ -10,13 +10,15 @@ class AppColors {
   // Brand
   static const Color navy = Color(0xFF0A2A5E);
   static const Color navyDeep = Color(0xFF061B3F);
-  static const Color primary = Color(0xFF1F5FB8);
-  static const Color primaryBright = Color(0xFF2B86E8);
+  static const Color primary = Color(0xFF1E6FD9);
+  static const Color primaryBright = Color(0xFF3B9BF5);
   static const Color sky = Color(0xFF5AB0F7);
-  static const Color primarySoft = Color(0xFFE8F1FD);
+  static const Color primarySoft = Color(0xFFE8F2FE);
+  static const Color mint = Color(0xFF14B8A6);
+  static const Color mintSoft = Color(0xFFE6F8F5);
 
   // Surfaces
-  static const Color background = Color(0xFFF4F7FC);
+  static const Color background = Color(0xFFF5F9FE);
   static const Color surface = Colors.white;
   static const Color surfaceMuted = Color(0xFFF8FAFD);
   static const Color border = Color(0xFFE1E8F2);
@@ -42,6 +44,14 @@ class AppColors {
     end: Alignment.bottomRight,
     colors: [navyDeep, navy, primary],
     stops: [0.0, 0.45, 1.0],
+  );
+
+  /// Light, airy header gradient used for the medical look.
+  static const LinearGradient heroLight = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFFFFFFFF), Color(0xFFEFF6FF), Color(0xFFE1EEFD)],
+    stops: [0.0, 0.55, 1.0],
   );
 
   static const LinearGradient buttonGradient = LinearGradient(
@@ -142,21 +152,21 @@ class AppTheme {
       dividerColor: AppColors.divider,
       splashFactory: InkSparkle.splashFactory,
       appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.navy,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.ink,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        systemOverlayStyle: SystemUiOverlayStyle.light,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         titleTextStyle: TextStyle(
-          color: Colors.white,
+          color: AppColors.ink,
           fontSize: 20,
           fontWeight: FontWeight.w800,
           letterSpacing: -0.3,
         ),
-        iconTheme: IconThemeData(color: Colors.white),
-        actionsIconTheme: IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: AppColors.primary),
+        actionsIconTheme: IconThemeData(color: AppColors.primary),
       ),
       cardTheme: CardThemeData(
         color: AppColors.surface,

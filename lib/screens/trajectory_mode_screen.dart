@@ -1664,12 +1664,13 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         child: LayoutBuilder(
           builder: (context, c) {
             final narrow = c.maxWidth < 760;
-            Widget glass({required IconData icon, required String label, VoidCallback? onTap}) {
+            Widget pillButton({required IconData icon, required String label, VoidCallback? onTap}) {
+              final enabled = onTap != null;
               final btn = Material(
-                color: Colors.white.withOpacity(0.12),
+                color: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadii.md),
-                  side: BorderSide(color: Colors.white.withOpacity(0.2)),
+                  side: const BorderSide(color: AppColors.border),
                 ),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(AppRadii.md),
@@ -1679,10 +1680,12 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(icon, color: Colors.white.withOpacity(onTap == null ? 0.4 : 1), size: 20),
+                        Icon(icon, color: enabled ? AppColors.primary : AppColors.faint, size: 20),
                         if (!narrow) ...[
                           const SizedBox(width: 8),
-                          Text(label, style: TextStyle(color: Colors.white.withOpacity(onTap == null ? 0.4 : 1), fontWeight: FontWeight.w700)),
+                          Text(label,
+                              style: TextStyle(
+                                  color: enabled ? AppColors.ink : AppColors.faint, fontWeight: FontWeight.w700)),
                         ],
                       ],
                     ),
@@ -1693,7 +1696,14 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             }
 
             return Container(
-              decoration: const BoxDecoration(gradient: AppColors.heroGradient),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [Colors.white, Color(0xFFF2F8FF), Color(0xFFE6F1FE)],
+                ),
+                border: Border(bottom: BorderSide(color: AppColors.border)),
+              ),
               child: SafeArea(
                 bottom: false,
                 child: Padding(
@@ -1703,9 +1713,22 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                       IconButton(
                         tooltip: 'Back',
                         onPressed: () => Navigator.maybePop(context),
-                        icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.ink),
                       ),
-                      const SizedBox(width: 4),
+                      if (!narrow) ...[
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            gradient: AppColors.buttonGradient,
+                            borderRadius: BorderRadius.circular(AppRadii.md),
+                            boxShadow: AppShadows.raised,
+                          ),
+                          child: const Icon(Icons.timeline_rounded, color: Colors.white, size: 24),
+                        ),
+                        const SizedBox(width: 12),
+                      ] else
+                        const SizedBox(width: 4),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -1715,26 +1738,25 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                               'Trajectory Motion',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+                              style: TextStyle(color: AppColors.ink, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.4),
                             ),
                             if (!narrow)
-                              Text(
+                              const Text(
                                 'Create a custom path. Add points, preview the path, and run the motion.',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12.5, color: Colors.white.withOpacity(0.72)),
+                                style: TextStyle(fontSize: 12.5, color: AppColors.muted),
                               ),
                           ],
                         ),
                       ),
-                      glass(icon: Icons.help_outline_rounded, label: 'Help', onTap: _showHelp),
+                      pillButton(icon: Icons.help_outline_rounded, label: 'Help', onTap: _showHelp),
                       const SizedBox(width: 8),
-                      glass(icon: Icons.folder_open_outlined, label: 'Load Example', onTap: _busy ? null : _loadExample),
+                      pillButton(icon: Icons.folder_open_outlined, label: 'Load Example', onTap: _busy ? null : _loadExample),
                       const SizedBox(width: 10),
                       StatusPill(
                         label: connected ? 'Connected' : (narrow ? 'Offline' : 'Disconnected'),
-                        color: connected ? const Color(0xFF4ADE80) : const Color(0xFFFCA5A5),
-                        onDark: true,
+                        color: connected ? AppColors.success : AppColors.danger,
                       ),
                     ],
                   ),
@@ -1880,35 +1902,93 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         ),
       );
 
+  Widget _stage(int n, String title, String subtitle, IconData icon, {bool done = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, top: 6, bottom: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: done ? AppColors.buttonGradient : null,
+              color: done ? null : AppColors.primarySoft,
+            ),
+            child: done
+                ? const Icon(Icons.check_rounded, color: Colors.white, size: 18)
+                : Text('$n',
+                    style: const TextStyle(
+                        color: AppColors.primary, fontWeight: FontWeight.w800, fontSize: 13)),
+          ),
+          const SizedBox(width: 10),
+          Icon(icon, size: 18, color: AppColors.primary),
+          const SizedBox(width: 6),
+          Text(title,
+              style: const TextStyle(
+                  fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink, letterSpacing: -0.2)),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildWide() {
+    const gap = SizedBox(height: 12);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(width: 335, child: _buildInputPanel()),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 5,
+            // Left: build the path
+            SizedBox(
+              width: 380,
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: _buildPointsCard()),
-                      const SizedBox(width: 12),
-                      Expanded(child: _buildAnalysisCard()),
-                      const SizedBox(width: 12),
-                      Expanded(flex: 2, child: _build3DCard()),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
+                  _stage(1, 'Define Points', 'Manual or captured', Icons.add_location_alt_outlined),
+                  _buildInputPanel(),
+                  gap,
+                  _buildPointsCard(),
+                  gap,
+                  _stage(3, 'Configure', 'Speed, shape and limits', Icons.tune_rounded),
+                  _buildMotionParameters(),
+                  gap,
+                  _buildAdvancedOptions(),
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            // Right: preview workspace
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _stage(2, 'Preview Path', 'Live 3D and plane views', Icons.view_in_ar_outlined,
+                      done: _generatedReady),
+                  _build3DCard(),
+                  gap,
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(child: _buildXYCard()),
                       const SizedBox(width: 12),
                       Expanded(child: _buildSideViewsCard()),
+                    ],
+                  ),
+                  gap,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _buildAnalysisCard()),
                       const SizedBox(width: 12),
                       Expanded(child: _buildPathInfoCard()),
                     ],
@@ -1918,46 +1998,46 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: _buildMotionParameters()),
-            const SizedBox(width: 12),
-            Expanded(child: _buildAdvancedOptions()),
-          ],
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        _stage(4, 'Run Motion', 'Send the path to the device', Icons.play_circle_outline_rounded,
+            done: _started),
         _buildBottomActions(),
-        const SizedBox(height: 12),
+        gap,
         _buildSavedCard(),
       ],
     );
   }
 
   Widget _buildCompact() {
+    const gap = SizedBox(height: 12);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _stage(1, 'Define Points', 'Manual or captured', Icons.add_location_alt_outlined),
         _buildInputPanel(),
-        const SizedBox(height: 12),
+        gap,
         _buildPointsCard(),
-        const SizedBox(height: 12),
-        _buildAnalysisCard(),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        _stage(2, 'Preview Path', 'Live 3D and plane views', Icons.view_in_ar_outlined,
+            done: _generatedReady),
         _build3DCard(),
-        const SizedBox(height: 12),
+        gap,
         _buildXYCard(),
-        const SizedBox(height: 12),
+        gap,
         _buildSideViewsCard(),
-        const SizedBox(height: 12),
+        gap,
+        _buildAnalysisCard(),
+        gap,
         _buildPathInfoCard(),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        _stage(3, 'Configure', 'Speed, shape and limits', Icons.tune_rounded),
         _buildMotionParameters(),
-        const SizedBox(height: 12),
+        gap,
         _buildAdvancedOptions(),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        _stage(4, 'Run Motion', 'Send to device', Icons.play_circle_outline_rounded, done: _started),
         _buildBottomActions(),
-        const SizedBox(height: 12),
+        gap,
         _buildSavedCard(),
       ],
     );
