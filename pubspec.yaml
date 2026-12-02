@@ -1,0 +1,36 @@
+name: bloomrehab
+description: BloomRehab therapist app - BLE control for the rehab robot.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_blue_plus: ^1.32.12
+  permission_handler: ^11.3.1
+  path_provider: ^2.1.4
+  intl: ^0.19.0
+  cupertino_icons: ^1.0.6
+  shared_preferences: ^2.5.5
+  share_plus: ^11.0.0
+  speech_to_text: ^7.0.0
+  flutter_tts: ^4.2.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo.png
+    - assets/anthera_logo.png
+    - assets/therabot_standard.jpg
+    - assets/therabot-pro.png
+    - assets/therabot-product.png
+    

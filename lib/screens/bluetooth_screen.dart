@@ -1,0 +1,1752 @@
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+
+import '../services/ble_link.dart';
+import 'dashboard_screen.dart';
+import 'free_mode_screen.dart';
+
+class BluetoothScreen extends StatefulWidget {
+  final String therapistName;
+  final String selectedSystem;
+  final String patientName;
+  final String patientId;
+
+  const BluetoothScreen({
+    super.key,
+    this.therapistName = 'Therapist',
+    this.selectedSystem = 'Therabot Standard',
+    this.patientName = '',
+    this.patientId = '',
+  });
+
+  @override
+  State<BluetoothScreen> createState() => _BluetoothScreenState();
+}
+
+class _BluetoothScreenState extends State<BluetoothScreen>
+    with SingleTickerProviderStateMixin {
+  static const Color primaryBlue = Color(0xFF0875D1);
+  static const Color darkBlue = Color(0xFF09245B);
+  static const Color background = Color(0xFFF5F8FE);
+
+  final TextEditingController xMinController =
+      TextEditingController(text: '-20');
+  final TextEditingController xMaxController =
+      TextEditingController(text: '20');
+  final TextEditingController yMinController =
+      TextEditingController(text: '-15');
+  final TextEditingController yMaxController =
+      TextEditingController(text: '15');
+  final TextEditingController zMinController =
+      TextEditingController(text: '0');
+  final TextEditingController zMaxController =
+      TextEditingController(text: '30');
+
+  List<ScanResult> scanResults = [];
+  StreamSubscription? scanSubscription;
+
+  late AnimationController animationController;
+
+  bool scanning = false;
+  bool connecting = false;
+  bool connected = false;
+  bool homeCompleted = false;
+  bool calibrationCompleted = false;
+  bool gravityLutCompleted = false;
+
+  String? connectedDeviceName;
+  String? scanError;
+
+  String? patientSide;
+  String? patientLimb;
+
+  @override
+  void initState() {
+    super.initState();
+
+    animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+
+    animationController.forward();
+    _startScan();
+  }
+
+  @override
+  void dispose() {
+    scanSubscription?.cancel();
+    BleLink.instance.stopScan();
+    animationController.dispose();
+
+    xMinController.dispose();
+    xMaxController.dispose();
+    yMinController.dispose();
+    yMaxController.dispose();
+    zMinController.dispose();
+    zMaxController.dispose();
+
+    super.dispose();
+  }
+
+  // ------------------------------------------------------------
+  // BLUETOOTH SCANNING
+  // ------------------------------------------------------------
+
+  Future<void> _startScan() async {
+    if (scanning || connected) return;
+
+    setState(() {
+      scanning = true;
+      scanError = null;
+      scanResults = [];
+    });
+
+    try {
+      await BleLink.instance.ensureReady();
+
+      await scanSubscription?.cancel();
+
+      scanSubscription = BleLink.instance.scanResults.listen((list) {
+        final namedDevices = list
+            .where((result) =>
+                result.device.platformName.isNotEmpty)
+            .toList()
+          ..sort((a, b) => b.rssi.compareTo(a.rssi));
+
+        if (mounted) {
+          setState(() {
+            scanResults = namedDevices;
+          });
+        }
+      });
+
+      await BleLink.instance.startScan();
+
+      await BleLink.instance.isScanning
+          .where((value) => value == false)
+          .first;
+
+      if (mounted) {
+        setState(() {
+          scanning = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          scanning = false;
+          scanError = e.toString();
+        });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------
+  // BLUETOOTH CONNECTION
+  // ------------------------------------------------------------
+
+  Future<void> _connect(BluetoothDevice device) async {
+    setState(() {
+      connecting = true;
+      scanError = null;
+    });
+
+    try {
+      await BleLink.instance.connectTo(device);
+
+      if (!mounted) return;
+
+      setState(() {
+        connecting = false;
+        connected = true;
+        connectedDeviceName = device.platformName;
+        scanError = null;
+      });
+
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+
+      _showMessage(
+        '${device.platformName} connected successfully',
+        success: true,
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        connecting = false;
+        scanError = 'Could not connect: $e';
+      });
+    }
+  }
+
+  void _openDeviceSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Container(
+              height: MediaQuery.of(context).size.height * 0.75,
+              padding: const EdgeInsets.all(20),
+              decoration: const BoxDecoration(
+                color: background,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+              ),
+              child: Column(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.blueGrey.shade300,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.bluetooth_searching,
+                        color: primaryBlue,
+                      ),
+                      SizedBox(width: 10),
+                      Text(
+                        'Bluetooth Connection',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: darkBlue,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Select your rehabilitation device.',
+                      style: TextStyle(
+                        color: Colors.blueGrey.shade600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      const Text(
+                        'Available Devices',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        onPressed: scanning
+                            ? null
+                            : () async {
+                                await _startScan();
+                                setSheetState(() {});
+                              },
+                        icon: scanning
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.refresh),
+                      ),
+                    ],
+                  ),
+                  if (scanError != null)
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text(
+                        scanError!,
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                    ),
+                  Expanded(
+                    child: scanResults.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.bluetooth_disabled,
+                                  size: 48,
+                                  color: Colors.blueGrey,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  scanning
+                                      ? 'Searching for devices...'
+                                      : 'No devices found',
+                                ),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: scanResults.length,
+                            separatorBuilder: (_, __) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final result = scanResults[index];
+
+                              return ListTile(
+                                leading: const CircleAvatar(
+                                  backgroundColor: Color(0xFFE5F1FF),
+                                  child: Icon(
+                                    Icons.bluetooth,
+                                    color: primaryBlue,
+                                  ),
+                                ),
+                                title: Text(
+                                  result.device.platformName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  'Signal: ${result.rssi} dBm',
+                                ),
+                                trailing: connecting
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.arrow_forward_ios,
+                                        size: 16,
+                                      ),
+                                onTap: connecting
+                                    ? null
+                                    : () => _connect(result.device),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ------------------------------------------------------------
+  // HOME OPERATION
+  // ------------------------------------------------------------
+
+  Future<void> _startHome() async {
+    if (!connected) {
+      _showConnectionRequired();
+      return;
+    }
+
+    bool homing = false;
+    String? homeError;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircleAvatar(
+                    radius: 38,
+                    backgroundColor: Color(0xFFE5F1FF),
+                    child: Icon(
+                      Icons.home_rounded,
+                      color: primaryBlue,
+                      size: 38,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    homing
+                        ? 'Homing Device'
+                        : 'Move to Home Position',
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      color: darkBlue,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    homing
+                        ? 'The device is moving to its home position. Please wait.'
+                        : 'Make sure the device is ready before starting the homing operation.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.blueGrey.shade600,
+                      height: 1.5,
+                    ),
+                  ),
+                  if (homing) ...[
+                    const SizedBox(height: 22),
+                    const CircularProgressIndicator(),
+                  ],
+                  if (homeError != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      homeError!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  ],
+                  const SizedBox(height: 22),
+                  if (!homing)
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton.icon(
+                        onPressed: () async {
+                          setDialogState(() {
+                            homing = true;
+                            homeError = null;
+                          });
+
+                          try {
+                            await BleLink.instance.sendAndWait(
+                              'HOME',
+                              (line) => line.trim() == 'OK',
+                              timeout: const Duration(seconds: 70),
+                            );
+
+                            if (dialogContext.mounted) {
+                              Navigator.of(dialogContext).pop();
+                            }
+
+                            if (mounted) {
+                              setState(() {
+                                homeCompleted = true;
+                              });
+
+                              _showMessage(
+                                'Home position confirmed',
+                                success: true,
+                              );
+                            }
+                          } catch (e) {
+                            if (dialogContext.mounted) {
+                              setDialogState(() {
+                                homing = false;
+                                homeError =
+                                    'HOME confirmation failed.\n$e';
+                              });
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.home),
+                        label: const Text('START HOMING'),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ------------------------------------------------------------
+  // PATIENT CONFIGURATION VALIDATION
+  // ------------------------------------------------------------
+
+  bool _validateConfiguration() {
+    if (patientSide == null || patientLimb == null) {
+      _showMessage(
+        'Please select patient side and limb.',
+      );
+      return false;
+    }
+
+    final limits = [
+      (xMinController, xMaxController, 'X'),
+      (yMinController, yMaxController, 'Y'),
+      (zMinController, zMaxController, 'Z'),
+    ];
+
+    for (final item in limits) {
+      final minValue = double.tryParse(item.$1.text.trim());
+      final maxValue = double.tryParse(item.$2.text.trim());
+
+      if (minValue == null ||
+          maxValue == null ||
+          minValue >= maxValue) {
+        _showMessage(
+          'Enter valid ${item.$3} limits. Minimum must be less than maximum.',
+        );
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  // ------------------------------------------------------------
+  // GRAVITY LUT + PATIENT CALIBRATION
+  // ------------------------------------------------------------
+
+  Future<void> _startCalibration() async {
+    if (!connected) {
+      _showConnectionRequired();
+      return;
+    }
+
+    if (!homeCompleted) {
+      _showMessage('Please complete homing first.');
+      return;
+    }
+
+    if (!_validateConfiguration()) return;
+
+    bool lutRunning = false;
+    bool lutCompleted = gravityLutCompleted;
+    bool patientRunning = false;
+    int lutCaptured = 0;
+    int lutTotal = 161;
+    int patientCaptured = 0;
+    int patientTotal = 20;
+    String statusMessage = 'Keep the device at HOME. Remove external force before starting the gravity calibration.';
+    String? calibrationError;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final busy = lutRunning || patientRunning;
+            final progress = lutCompleted
+                ? (patientCaptured / patientTotal).clamp(0.0, 1.0)
+                : (lutCaptured / lutTotal).clamp(0.0, 1.0);
+
+            return PopScope(
+              canPop: !busy,
+              child: AlertDialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircleAvatar(
+                      radius: 36,
+                      backgroundColor: const Color(0xFFE5F1FF),
+                      child: Icon(
+                        busy ? Icons.sync : Icons.tune_rounded,
+                        color: primaryBlue,
+                        size: 36,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      lutCompleted
+                          ? (patientRunning ? 'Patient Calibration' : 'Gravity LUT Completed')
+                          : (lutRunning ? 'Gravity LUT Calibration' : 'Device Calibration'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: darkBlue,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      lutCompleted
+                          ? (patientRunning
+                              ? statusMessage
+                              : 'Support the patient’s hand or leg naturally at HOME. Ask the patient to remain relaxed and still while 20 fresh load-cell samples are collected.')
+                          : statusMessage,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        height: 1.45,
+                        color: Colors.blueGrey.shade600,
+                      ),
+                    ),
+                    if (busy || lutCompleted) ...[
+                      const SizedBox(height: 20),
+                      LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 7,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      const SizedBox(height: 9),
+                      Text(
+                        lutCompleted
+                            ? 'Patient samples: $patientCaptured / $patientTotal'
+                            : 'LUT points: $lutCaptured / $lutTotal',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                    if (lutCompleted && !patientRunning) ...[
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Gravity compensation is ready. Continue with patient reference calibration.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.green,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                    if (calibrationError != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        calibrationError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 49,
+                      child: ElevatedButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                setDialogState(() => calibrationError = null);
+
+                                if (!lutCompleted) {
+                                  setDialogState(() {
+                                    lutRunning = true;
+                                    lutCaptured = 0;
+                                    statusMessage = 'Taring the three load cells, then capturing 161 gravity LUT positions. Please keep the mechanism clear and do not apply force.';
+                                  });
+                                  try {
+                                    await BleLink.instance.startGravityLutCalibration(
+                                      onStatus: (status) {
+                                        if (!dialogContext.mounted) return;
+                                        setDialogState(() {
+                                          statusMessage = switch (status) {
+                                            'TARE_PENDING' => 'Preparing load-cell tare...',
+                                            'TARE_DONE' => 'Tare complete. Starting the gravity sweep...',
+                                            'GRAVITY_CAL_STARTED' => 'Capturing gravity compensation points. Please wait...',
+                                            _ => status,
+                                          };
+                                        });
+                                      },
+                                      onProgress: (captured, total) {
+                                        if (!dialogContext.mounted) return;
+                                        setDialogState(() {
+                                          lutCaptured = captured;
+                                          lutTotal = total;
+                                        });
+                                      },
+                                    );
+
+                                    if (!dialogContext.mounted) return;
+                                    if (mounted) {
+                                      setState(() => gravityLutCompleted = true);
+                                    }
+                                    setDialogState(() {
+                                      lutRunning = false;
+                                      lutCompleted = true;
+                                      lutCaptured = lutTotal;
+                                      statusMessage = 'Gravity LUT calibration completed.';
+                                    });
+                                  } catch (e) {
+                                    if (!dialogContext.mounted) return;
+                                    setDialogState(() {
+                                      lutRunning = false;
+                                      calibrationError = e.toString();
+                                    });
+                                  }
+                                } else {
+                                  setDialogState(() {
+                                    patientRunning = true;
+                                    patientCaptured = 0;
+                                  });
+                                  try {
+                                    await BleLink.instance.startPatientCalibration(
+                                      onStatus: (status) {
+                                        if (!dialogContext.mounted) return;
+                                        setDialogState(() {
+                                          statusMessage = status == 'PATIENT_CAL_PENDING'
+                                              ? 'Collecting fresh synchronized patient reference samples...'
+                                              : status;
+                                        });
+                                      },
+                                      onProgress: (captured, total) {
+                                        if (!dialogContext.mounted) return;
+                                        setDialogState(() {
+                                          patientCaptured = captured;
+                                          patientTotal = total;
+                                        });
+                                      },
+                                    );
+
+                                    if (!dialogContext.mounted) return;
+                                    setDialogState(() {
+                                      patientRunning = false;
+                                      patientCaptured = patientTotal;
+                                    });
+                                    if (mounted) {
+                                      setState(() {
+                                        calibrationCompleted = true;
+                                      });
+                                    }
+                                    Navigator.of(dialogContext).pop();
+                                    if (mounted) {
+                                      _showMessage('Gravity LUT and patient calibration completed.', success: true);
+                                      _openDashboard();
+                                    }
+                                  } catch (e) {
+                                    if (!dialogContext.mounted) return;
+                                    setDialogState(() {
+                                      patientRunning = false;
+                                      calibrationError = e.toString();
+                                    });
+                                  }
+                                }
+                              },
+                        icon: Icon(lutCompleted ? Icons.person_pin_circle_outlined : Icons.tune),
+                        label: Text(
+                          busy
+                              ? 'PLEASE WAIT...'
+                              : (lutCompleted ? 'START PATIENT CALIBRATION' : 'START LUT CALIBRATION'),
+                        ),
+                      ),
+                    ),
+                    if (!busy)
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        child: const Text('CLOSE'),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ------------------------------------------------------------
+  // DASHBOARD
+  // ------------------------------------------------------------
+
+  void _openDashboard() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => DashboardScreen(
+          patientName: widget.patientName,
+        ),
+      ),
+      (route) => false,
+    );
+  }
+
+  // ------------------------------------------------------------
+  // FREE MODE
+  // Existing FreeModeScreen is intentionally unchanged.
+  // ------------------------------------------------------------
+
+  void _openFreeMode() {
+    if (!connected) {
+      _showConnectionRequired();
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => FreeModeScreen(
+  patientName: widget.patientName,
+),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // MESSAGES
+  // ------------------------------------------------------------
+
+  void _showConnectionRequired() {
+    _showMessage('Please connect the Therabot device first.');
+  }
+
+  void _showMessage(String message, {bool success = false}) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor:
+            success ? Colors.green.shade700 : null,
+        content: Text(message),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // UI HELPERS
+  // ------------------------------------------------------------
+
+  Widget _buildBrand() {
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Image.asset(
+        'assets/logo.png',
+        width: 48,
+        height: 48,
+        fit: BoxFit.contain,
+      ),
+      const SizedBox(width: 8),
+      const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'ANTHERA',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+              color: Color(0xFF174C91),
+            ),
+          ),
+          Text(
+            'DYNAMICS',
+            style: TextStyle(
+              fontSize: 10,
+              letterSpacing: 2.4,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF1685D8),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+  Widget _sectionTitle(String title, IconData icon) {
+    return Row(
+      children: [
+        Icon(icon, color: primaryBlue, size: 21),
+        const SizedBox(width: 9),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: darkBlue,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statusIcon(bool completed) {
+    return Icon(
+      completed ? Icons.check_circle : Icons.radio_button_unchecked,
+      color: completed ? Colors.green : Colors.blueGrey.shade300,
+      size: 23,
+    );
+  }
+
+  Widget _stepCard({
+    required int number,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool completed,
+    required VoidCallback onTap,
+    String action = 'OPEN',
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(17),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 11),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(
+            color: completed
+                ? Colors.green.withOpacity(0.25)
+                : const Color(0xFFDCE5F2),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.025),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: Color(0xFFE6F2FF),
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                '$number',
+                style: const TextStyle(
+                  color: primaryBlue,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: const Color(0xFFEAF4FF),
+              child: Icon(icon, color: primaryBlue),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: darkBlue,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.blueGrey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            if (completed)
+              _statusIcon(true)
+            else
+              TextButton(
+                onPressed: onTap,
+                child: Text(
+                  action,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _choiceButton({
+    required String title,
+    required String value,
+    required String? selectedValue,
+    required IconData icon,
+    required ValueChanged<String> onSelected,
+  }) {
+    final selected = value == selectedValue;
+
+    return Expanded(
+      child: InkWell(
+        onTap: () => onSelected(value),
+        borderRadius: BorderRadius.circular(11),
+        child: Container(
+          height: 45,
+          decoration: BoxDecoration(
+            color: selected ? primaryBlue : Colors.white,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: selected
+                  ? primaryBlue
+                  : const Color(0xFFD8E1EF),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: selected ? Colors.white : primaryBlue,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                title,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : darkBlue,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _limitInput({
+    required String axis,
+    required TextEditingController minController,
+    required TextEditingController maxController,
+  }) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            '$axis (cm)',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: darkBlue,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: minController,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12),
+                  decoration: const InputDecoration(
+                    labelText: 'Min',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: TextField(
+                  controller: maxController,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(
+                    decimal: true,
+                    signed: true,
+                  ),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12),
+                  decoration: const InputDecoration(
+                    labelText: 'Max',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _patientConfiguration() {
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: primaryBlue),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionTitle(
+            'Patient Configuration',
+            Icons.tune_rounded,
+          ),
+          const SizedBox(height: 7),
+          Text(
+            'Select side, limb and set extreme limits.',
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.blueGrey.shade600,
+            ),
+          ),
+          const SizedBox(height: 15),
+          const Text(
+            'Patient Side *',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _choiceButton(
+                title: 'Left',
+                value: 'Left',
+                selectedValue: patientSide,
+                icon: Icons.back_hand_outlined,
+                onSelected: (value) {
+                  setState(() => patientSide = value);
+                },
+              ),
+              const SizedBox(width: 8),
+              _choiceButton(
+                title: 'Right',
+                value: 'Right',
+                selectedValue: patientSide,
+                icon: Icons.back_hand_outlined,
+                onSelected: (value) {
+                  setState(() => patientSide = value);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 15),
+          const Text(
+            'Patient Limb *',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _choiceButton(
+                title: 'Arm',
+                value: 'Arm',
+                selectedValue: patientLimb,
+                icon: Icons.accessibility_new,
+                onSelected: (value) {
+                  setState(() => patientLimb = value);
+                },
+              ),
+              const SizedBox(width: 8),
+              _choiceButton(
+                title: 'Leg',
+                value: 'Leg',
+                selectedValue: patientLimb,
+                icon: Icons.directions_walk,
+                onSelected: (value) {
+                  setState(() => patientLimb = value);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 15),
+          const Text(
+            'Extreme Limits (cm) *',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _limitInput(
+                axis: 'X',
+                minController: xMinController,
+                maxController: xMaxController,
+              ),
+              const SizedBox(width: 7),
+              _limitInput(
+                axis: 'Y',
+                minController: yMinController,
+                maxController: yMaxController,
+              ),
+              const SizedBox(width: 7),
+              _limitInput(
+                axis: 'Z',
+                minController: zMinController,
+                maxController: zMaxController,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'These limits are currently stored in this app session; firmware enforcement is not configured.',
+            style: TextStyle(
+              fontSize: 10,
+              color: Colors.orange.shade800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // MAIN SCREEN
+  // ------------------------------------------------------------
+
+  Widget _panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(14)}) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.96),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFDCE9F8)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF1B5CA8).withOpacity(0.07),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
+  Widget _roundIcon(IconData icon, {double size = 58}) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFE5F4FF), Color(0xFFC6E4FF)],
+        ),
+      ),
+      child: Icon(icon, color: darkBlue, size: size * 0.53),
+    );
+  }
+
+  Widget _gradientButton({
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+    double height = 62,
+  }) {
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF087CE0), Color(0xFF06469F)],
+          ),
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: primaryBlue.withOpacity(0.22),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: onTap,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: Colors.white, size: 27),
+                const SizedBox(width: 14),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Icon(Icons.chevron_right, color: Colors.white, size: 28),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _compactChoice({
+    required String title,
+    required String value,
+    required String? selected,
+    required IconData icon,
+    required ValueChanged<String> onSelected,
+  }) {
+    final isSelected = selected == value;
+    return Expanded(
+      child: InkWell(
+        onTap: () => onSelected(value),
+        borderRadius: BorderRadius.circular(15),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          height: 44,
+          decoration: BoxDecoration(
+            color: isSelected ? primaryBlue : const Color(0xFFF5F9FF),
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(
+              color: isSelected ? primaryBlue : const Color(0xFFD5E4F5),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: isSelected ? Colors.white : darkBlue),
+              const SizedBox(width: 6),
+              Text(
+                title,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: isSelected ? Colors.white : darkBlue,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: background,
+      body: SafeArea(
+        child: FadeTransition(
+          opacity: animationController,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                  children: [
+                    // Header / brand and Bluetooth status
+                    Row(
+                      children: [
+                        IconButton(
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          icon: const Icon(Icons.arrow_back_rounded, size: 29),
+                          color: darkBlue,
+                        ),
+                        const SizedBox(width: 2),
+                        Expanded(child: _buildBrand()),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(30),
+                            border: Border.all(color: const Color(0xFFD8E7F7)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                connected ? Icons.bluetooth_connected : Icons.bluetooth,
+                                size: 19,
+                                color: connected ? Colors.green : darkBlue,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                connected ? 'Connected' : 'Not Connected',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: connected ? Colors.green.shade700 : Colors.red.shade700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        IconButton(
+                          tooltip: 'Device settings',
+                          onPressed: _openDeviceSheet,
+                          icon: const Icon(Icons.settings_outlined),
+                          color: darkBlue,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 13),
+
+                    // Patient details
+                    _panel(
+                      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
+                      child: Row(
+                        children: [
+                          _roundIcon(Icons.person_outline_rounded, size: 62),
+                          const SizedBox(width: 13),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  widget.patientName.isEmpty ? 'Selected Patient' : widget.patientName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: darkBlue,
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  widget.patientId.isEmpty ? 'Patient profile' : 'ID: ${widget.patientId}',
+                                  style: TextStyle(color: Colors.blueGrey.shade700, fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).maybePop(),
+                            icon: const Icon(Icons.swap_horiz, size: 17),
+                            label: const Text('Change'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: primaryBlue,
+                              side: const BorderSide(color: Color(0xFF8BB9F0)),
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
+                              shape: const StadiumBorder(),
+                              textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 11),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Selected device
+                    _panel(
+                      child: Row(
+                        children: [
+                          _roundIcon(Icons.memory_rounded, size: 54),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Selected Device', style: TextStyle(color: Colors.blueGrey.shade700, fontSize: 12)),
+                                const SizedBox(height: 4),
+                                Text(
+                                  widget.selectedSystem,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: darkBlue),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: _openDeviceSheet,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: primaryBlue,
+                              side: const BorderSide(color: Color(0xFF9BC5F3)),
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            ),
+                            child: const Text('Change Device', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Bluetooth connect action
+                    _gradientButton(
+                      label: connected ? 'Device Connected' : (scanning ? 'Searching Devices' : 'Connect Device'),
+                      icon: connected ? Icons.bluetooth_connected : Icons.bluetooth,
+                      onTap: _openDeviceSheet,
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Home + hand side
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _panel(
+                            child: InkWell(
+                              onTap: _startHome,
+                              borderRadius: BorderRadius.circular(15),
+                              child: Row(
+                                children: [
+                                  _roundIcon(Icons.home_outlined, size: 58),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Text('Home', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: darkBlue)),
+                                        const SizedBox(height: 3),
+                                        Text(homeCompleted ? 'Position confirmed' : 'Set home position', style: TextStyle(fontSize: 10, color: Colors.blueGrey.shade700)),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(Icons.chevron_right, color: darkBlue, size: 25),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _panel(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    _roundIcon(Icons.back_hand_outlined, size: 48),
+                                    const SizedBox(width: 8),
+                                    const Expanded(child: Text('Hand Side', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: darkBlue))),
+                                  ],
+                                ),
+                                const SizedBox(height: 9),
+                                Row(
+                                  children: [
+                                    _compactChoice(title: 'Left', value: 'Left', selected: patientSide, icon: Icons.swipe_left, onSelected: (v) => setState(() => patientSide = v)),
+                                    const SizedBox(width: 5),
+                                    _compactChoice(title: 'Right', value: 'Right', selected: patientSide, icon: Icons.swipe_right, onSelected: (v) => setState(() => patientSide = v)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Limb + calibration
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _panel(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    _roundIcon(Icons.accessibility_new_rounded, size: 48),
+                                    const SizedBox(width: 8),
+                                    const Text('Limb', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: darkBlue)),
+                                  ],
+                                ),
+                                const SizedBox(height: 9),
+                                Row(
+                                  children: [
+                                    _compactChoice(title: 'Arm', value: 'Arm', selected: patientLimb, icon: Icons.fitness_center, onSelected: (v) => setState(() => patientLimb = v)),
+                                    const SizedBox(width: 5),
+                                    _compactChoice(title: 'Leg', value: 'Leg', selected: patientLimb, icon: Icons.directions_walk, onSelected: (v) => setState(() => patientLimb = v)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _panel(
+                            child: InkWell(
+                              onTap: _startCalibration,
+                              borderRadius: BorderRadius.circular(15),
+                              child: Row(
+                                children: [
+                                  _roundIcon(Icons.my_location_outlined, size: 53),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        const Text('Calibrate', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: darkBlue)),
+                                        const SizedBox(height: 4),
+                                        Text(calibrationCompleted ? 'Completed' : 'Set home & limits', style: TextStyle(fontSize: 10, color: Colors.blueGrey.shade700)),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(Icons.chevron_right, color: darkBlue, size: 25),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Keep the existing X/Y/Z limit inputs accessible without changing their validation.
+                    _panel(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                      child: ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        childrenPadding: const EdgeInsets.only(bottom: 12),
+                        leading: const Icon(Icons.tune_rounded, color: primaryBlue),
+                        title: const Text('Movement Limits (cm)', style: TextStyle(color: darkBlue, fontWeight: FontWeight.w800, fontSize: 14)),
+                        subtitle: const Text('Configure X, Y and Z minimum / maximum values', style: TextStyle(fontSize: 10)),
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _limitInput(axis: 'X', minController: xMinController, maxController: xMaxController),
+                              const SizedBox(width: 7),
+                              _limitInput(axis: 'Y', minController: yMinController, maxController: yMaxController),
+                              const SizedBox(width: 7),
+                              _limitInput(axis: 'Z', minController: zMinController, maxController: zMaxController),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Free Mode
+                    Container(
+                      height: 112,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF0755B5), Color(0xFF087ED8), Color(0xFF06449A)],
+                        ),
+                        boxShadow: [
+                          BoxShadow(color: primaryBlue.withOpacity(0.22), blurRadius: 16, offset: const Offset(0, 7)),
+                        ],
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: _openFreeMode,
+                          borderRadius: BorderRadius.circular(22),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 66,
+                                  height: 66,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withOpacity(0.17),
+                                    border: Border.all(color: Colors.white.withOpacity(0.65), width: 1.5),
+                                  ),
+                                  child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 43),
+                                ),
+                                const SizedBox(width: 17),
+                                Container(width: 1, height: 58, color: Colors.white.withOpacity(0.55)),
+                                const SizedBox(width: 16),
+                                const Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('Free Mode', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900)),
+                                      SizedBox(height: 4),
+                                      Text('Move device freely with real-time control', style: TextStyle(color: Colors.white, fontSize: 11)),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_right, color: Colors.white, size: 30),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (scanError != null)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(12)),
+                        child: Text(scanError!, style: TextStyle(color: Colors.red.shade800, fontSize: 12)),
+                      ),
+                  ],
+                ),
+              ),
+
+              // Bottom navigation styling from the supplied reference.
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 14, offset: const Offset(0, -4))],
+                ),
+                child: Row(
+                  children: [
+                    _bottomItem(Icons.home_outlined, 'Home', true, () {}),
+                    _bottomItem(Icons.people_outline, 'Patients', false, () => Navigator.of(context).maybePop()),
+                    _bottomItem(Icons.bar_chart_rounded, 'Analytics', false, () => _showMessage('Analytics is available from the dashboard.')),
+                    _bottomItem(Icons.settings_outlined, 'Settings', false, _openDeviceSheet),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bottomItem(IconData icon, String label, bool selected, VoidCallback onTap) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          decoration: BoxDecoration(
+            color: selected ? primaryBlue : Colors.transparent,
+            borderRadius: BorderRadius.circular(17),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: selected ? Colors.white : darkBlue, size: 25),
+              const SizedBox(height: 3),
+              Text(label, style: TextStyle(color: selected ? Colors.white : darkBlue, fontSize: 11, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

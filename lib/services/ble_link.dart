@@ -1,0 +1,877 @@
+import 'dart:async';
+
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import '../models/motion.dart';
+
+/// Wraps the BLE connection + the Nordic-UART-style command protocol
+/// spoken by esp32_hx711_mega_ble.ino.
+///
+/// Protocol summary (see the .ino header comment for full detail):
+///   PING / RECORD / STOP / GETDATA / CLEARRECORD /
+///   UPLOAD_BEGIN,<n> / U,<samples> / UPLOAD_END /
+///   PLAYUPLOADED:<mode>[,<thr>],<sets>,<reps>,<rest> / CLEAR /
+///   FREE,<M1_FWD>,<M1_BWD>,<M2_FWD>,<M2_BWD>,<M3_FWD>,<M3_BWD>,<mode>,<X>,<Y>,<Z> / FREE_STOP
+class BleLink {
+  BleLink._() {
+    // Strength Test data ("SD,<w1>,<w2>,<w3>") rides on the same
+    // notify channel as everything else - peel it off into its own
+    // stream so screens don't have to parse raw protocol lines.
+    lines.listen((line) {
+      // ============================================================
+      // Z-AXIS LOAD-CELL CALIBRATION
+      // CAL_POINT,step,lc1,lc2,lc3
+      // ============================================================
+      if (line.startsWith('CAL_POINT,')) {
+        final parts = line.substring('CAL_POINT,'.length).split(',');
+        if (parts.length == 4) {
+          final values =
+              parts.map((p) => double.tryParse(p) ?? 0.0).toList();
+          _calibrationSamples.add(values);
+        }
+        return;
+      }
+
+      // ============================================================
+      // FREE MODE LIVE XYZ POSITION
+      // FREE_POS,x,y,z
+      // ============================================================
+      if (line.startsWith('FREE_POS,')) {
+        final parts = line.substring('FREE_POS,'.length).split(',');
+
+        if (parts.length == 3) {
+          final values =
+              parts.map((p) => double.tryParse(p) ?? 0.0).toList();
+
+          _freePositions.add(values);
+        }
+
+        return;
+      }
+
+      // ============================================================
+      // ANKLE LC4 LIVE FORCE
+      // ANKLE_FORCE,signedKg
+      // ============================================================
+      if (line.startsWith('ANKLE_FORCE,')) {
+        final value = double.tryParse(line.substring('ANKLE_FORCE,'.length));
+        if (value != null) _ankleForce.add(value);
+        return;
+      }
+
+      // ============================================================
+      // STRENGTH TEST
+      // SD,w1,w2,w3
+      // ============================================================
+      if (!line.startsWith('SD,')) return;
+
+      final parts = line.substring(3).split(',');
+      if (parts.length != 3) return;
+
+      final values = parts.map((p) => double.tryParse(p) ?? 0.0).toList();
+      _strengthSamples.add(values);
+    });
+  }
+
+  static final BleLink instance = BleLink._();
+
+  static const String deviceNamePrefix = 'BloomRehab';
+  static const String serviceUuid = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+  static const String rxCharUuid = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // we write here
+  static const String txCharUuid = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // we notify from here
+
+  BluetoothDevice? device;
+  BluetoothCharacteristic? _rxChar;
+  BluetoothCharacteristic? _txChar;
+  StreamSubscription? _notifySub;
+
+  final StreamController<String> _lines = StreamController<String>.broadcast();
+  Stream<String> get lines => _lines.stream;
+
+  final StreamController<bool> _connectionState = StreamController<bool>.broadcast();
+  Stream<bool> get connectionState => _connectionState.stream;
+
+  /// Live [weight1, weight2, weight3] samples while a Strength Test
+  /// (Isometric/Elastic) is running. One event per "SD,..." line.
+  final StreamController<List<double>> _strengthSamples = StreamController<List<double>>.broadcast();
+  Stream<List<double>> get strengthSamples => _strengthSamples.stream;
+
+  // Z-axis load-cell calibration progress: [step, LC1, LC2, LC3]
+  final StreamController<List<double>> _calibrationSamples =
+      StreamController<List<double>>.broadcast();
+  Stream<List<double>> get calibrationSamples => _calibrationSamples.stream;
+
+  // Live [x, y, z] position in cm while Free Mode is running.
+  // These values are relative to Home and are sent as:
+  // FREE_POS,x,y,z
+  final StreamController<List<double>> _freePositions =
+      StreamController<List<double>>.broadcast();
+  Stream<List<double>> get freePositions => _freePositions.stream;
+
+  final StreamController<double> _ankleForce =
+      StreamController<double>.broadcast();
+  Stream<double> get ankleForce => _ankleForce.stream;
+
+  bool _freeModeActive = false;
+
+  /// True when Free Mode was successfully started through this BleLink.
+  /// The Trajectory screen uses this to stop Free Mode only when necessary.
+  bool get isFreeModeActive => _freeModeActive;
+
+  bool get isConnected => device != null;
+  String get deviceName => device?.platformName ?? '';
+
+  // ============================================================
+  // PERMISSIONS + SCAN + CONNECT
+  // ============================================================
+
+  Future<void> ensureReady() async {
+    final statuses = await [
+      Permission.bluetoothScan,
+      Permission.bluetoothConnect,
+      Permission.locationWhenInUse,
+    ].request();
+
+    if (statuses.values.any((s) => !s.isGranted)) {
+      throw Exception('Bluetooth/Location permissions denied. Enable them in app settings.');
+    }
+
+    if (await FlutterBluePlus.adapterState.first != BluetoothAdapterState.on) {
+      throw Exception('Bluetooth is turned off on this phone.');
+    }
+  }
+
+  Future<void> startScan() async {
+    await FlutterBluePlus.startScan(timeout: const Duration(seconds: 12));
+  }
+
+  Stream<List<ScanResult>> get scanResults => FlutterBluePlus.scanResults;
+  Stream<bool> get isScanning => FlutterBluePlus.isScanning;
+
+  Future<void> stopScan() => FlutterBluePlus.stopScan();
+
+  Future<void> connectTo(BluetoothDevice d) async {
+    await stopScan();
+    device = d;
+
+    await d.connect(timeout: const Duration(seconds: 12));
+
+    try {
+      final mtu = await d.requestMtu(517);
+      print('Negotiated MTU: $mtu');
+    } catch (e) {
+      print('MTU negotiation failed: $e — falling back to default 23');
+    }
+
+    final services = await d.discoverServices();
+    final svc = services.firstWhere(
+      (s) => s.uuid.toString().toLowerCase() == serviceUuid,
+      orElse: () => throw Exception('BLE service not found on device.'),
+    );
+
+    for (final c in svc.characteristics) {
+      final u = c.uuid.toString().toLowerCase();
+      if (u == rxCharUuid) _rxChar = c;
+      if (u == txCharUuid) _txChar = c;
+    }
+
+    if (_rxChar == null || _txChar == null) {
+      throw Exception('Required characteristics not found on device.');
+    }
+
+    await _txChar!.setNotifyValue(true);
+    await _notifySub?.cancel();
+    // BLE notifications can contain more than one protocol line.
+    // Split them so messages such as CALIBRATION_DONE are matched correctly.
+    _notifySub = _txChar!.lastValueStream.listen((value) {
+      final text = String.fromCharCodes(value);
+
+      for (final line in text.split(RegExp(r'[\r\n]+'))) {
+        final trimmed = line.trim();
+        if (trimmed.isNotEmpty) {
+          _lines.add(trimmed);
+        }
+      }
+    });
+
+    _connectionState.add(true);
+  }
+
+  Future<void> disconnect() async {
+    await _notifySub?.cancel();
+    _notifySub = null;
+    await device?.disconnect();
+    device = null;
+    _rxChar = null;
+    _txChar = null;
+    _freeModeActive = false;
+    _connectionState.add(false);
+  }
+
+  // ============================================================
+  // LOW-LEVEL SEND / WAIT
+  // ============================================================
+
+  Future<void> send(String command) async {
+    if (_rxChar == null) throw Exception('Not connected to device.');
+    await _rxChar!.write(command.codeUnits, withoutResponse: false);
+  }
+
+  Future<String> sendAndWait(
+    String command,
+    bool Function(String line) accept, {
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    final completer = Completer<String>();
+    late final StreamSubscription sub;
+
+    sub = lines.listen((line) {
+      if (accept(line) && !completer.isCompleted) {
+        completer.complete(line);
+      }
+    });
+
+    await send(command);
+
+    try {
+      return await completer.future.timeout(timeout);
+    } finally {
+      await sub.cancel();
+    }
+  }
+
+  Future<void> ping() async {
+    await sendAndWait('PING', (l) => l == 'OK');
+  }
+
+  // ============================================================
+  // RECORDING
+  // ============================================================
+
+  Future<void> startRecording({
+    List<double> directionalThresholds = const [1.5, 1.5, 1.5, 1.5, 1.5, 1.5],
+    double speedFactor = 1.0,
+  }) async {
+    _validateSixThresholds(directionalThresholds, 'Recording');
+    _validateSpeed(speedFactor);
+    final config = 'RECORD_CONFIG,' +
+        directionalThresholds.map((v) => v.toStringAsFixed(2)).join(',') +
+        ',${speedFactor.toStringAsFixed(2)}';
+    final configured = await sendAndWait(
+      config,
+      (l) => l == 'RECORD_CONFIG_OK' || l.startsWith('ERR:'),
+    );
+    if (configured.startsWith('ERR:')) {
+      throw Exception('ESP rejected recording configuration: $configured');
+    }
+    final started = await sendAndWait(
+      'RECORD',
+      (l) => l == 'RECORDING_STARTED' || l.startsWith('ERR:'),
+    );
+    if (started.startsWith('ERR:')) {
+      throw Exception('ESP rejected recording start: $started');
+    }
+  }
+
+  void _validateSixThresholds(List<double> values, String label) {
+    if (values.length != 6 || values.any((v) => !v.isFinite || v <= 0)) {
+      throw ArgumentError('$label requires six positive directional thresholds.');
+    }
+  }
+
+  void _validateSpeed(double speedFactor) {
+    if (!speedFactor.isFinite || speedFactor < 0.5 || speedFactor > 2.0) {
+      throw ArgumentError('Speed factor must be between 0.5 and 2.0.');
+    }
+  }
+
+  Future<void> updateGlobalSpeed(double speedFactor) async {
+    _validateSpeed(speedFactor);
+    final line = await sendAndWait(
+      'SPEED,${speedFactor.toStringAsFixed(2)}',
+      (l) => l == 'SPEED_OK' || l.startsWith('ERR:'),
+    );
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP rejected speed update: $line');
+    }
+  }
+
+  /// Stops recording on the ESP. Returns the sample count it reports
+  /// (0 if nothing was recorded).
+  Future<int> stopRecording() async {
+    final line = await sendAndWait(
+      'STOP',
+      (l) => l.startsWith('RECORD_STOPPED') || l == 'STOPPED',
+    );
+    if (line == 'STOPPED') return 0;
+    return int.tryParse(line.split(',')[1]) ?? 0;
+  }
+
+  /// Downloads the just-recorded samples from the ESP (after stopRecording),
+  /// using the ACK'd flow-control protocol:
+  ///
+  ///   ESP  -> D,<seq>,<sample1>;<sample2>;...   (packet, then waits)
+  ///   Phone-> ACK,<seq>
+  ///   ESP  -> D,<seq+1>,...                     (only after ACK)
+  ///   ...
+  ///   ESP  -> DATA_END,<total>
+  ///
+  /// A duplicate/stale packet (the ESP resending after an ACK it never
+  /// received) is re-ACKed but not re-appended, so a lost ACK can never
+  /// desync the transfer or double-count samples. If the ESP gives up
+  /// after its own retries it sends ERR:TRANSFER_TIMEOUT, which fails
+  /// this call immediately rather than waiting out the full timeout.
+  Future<List<MotionSample>> fetchRecordedData({
+    void Function(int received, int? total)? onProgress,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    final samples = <MotionSample>[];
+    int? expectedCount;
+    int expectedSeq = 0;
+    final completer = Completer<void>();
+
+    late final StreamSubscription sub;
+    sub = lines.listen((line) {
+      if (line.startsWith('DATA_END')) {
+        final parts = line.split(',');
+        expectedCount = parts.length > 1 ? int.tryParse(parts[1]) : samples.length;
+        if (!completer.isCompleted) completer.complete();
+        return;
+      }
+
+      if (line.startsWith('ERR:')) {
+        if (!completer.isCompleted) {
+          completer.completeError(Exception('ESP reported an error during transfer: $line'));
+        }
+        return;
+      }
+
+      if (!line.startsWith('D,')) return;
+
+      // "D,<seq>,<batch>"
+      final body = line.substring(2);
+      final seqEnd = body.indexOf(',');
+      if (seqEnd < 0) return; // malformed packet, drop it
+
+      final seq = int.tryParse(body.substring(0, seqEnd));
+      final batch = body.substring(seqEnd + 1);
+      if (seq == null) return;
+
+      if (seq != expectedSeq) {
+        // Stale resend of the packet we already ACKed and consumed
+        // (our ACK must have been lost) - re-ACK it so the ESP can
+        // move on, but don't append these samples again.
+        if (seq == expectedSeq - 1) {
+          unawaited(send('ACK,$seq'));
+        }
+        return;
+      }
+
+      for (final chunk in batch.split(';')) {
+        if (chunk.isEmpty) continue;
+        samples.add(MotionSample.decode(chunk));
+      }
+      onProgress?.call(samples.length, expectedCount);
+
+      expectedSeq++;
+      unawaited(send('ACK,$seq'));
+    });
+
+    await send('GETDATA');
+
+    try {
+      await completer.future.timeout(timeout);
+    } finally {
+      await sub.cancel();
+    }
+
+    if (expectedCount != null && samples.length != expectedCount) {
+      throw Exception('Data transfer incomplete (${samples.length}/$expectedCount).');
+    }
+
+    return samples;
+  }
+
+  Future<void> clearRecordedOnEsp() async {
+    await sendAndWait('CLEARRECORD', (l) => l == 'CLEARED_RECORD');
+  }
+
+  // ============================================================
+  // UPLOAD (phone -> ESP) FOR PLAYBACK
+  // ============================================================
+
+  Future<void> uploadMotion(
+    List<MotionSample> samples, {
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final beginLine = await sendAndWait(
+      'UPLOAD_BEGIN,${samples.length}',
+      (l) => l == 'UPLOAD_READY' || l.startsWith('ERR:'),
+    );
+    if (beginLine.startsWith('ERR:')) {
+      throw Exception('ESP rejected upload: $beginLine');
+    }
+
+    const batchSize = 4;
+    for (int i = 0; i < samples.length; i += batchSize) {
+      final end = (i + batchSize < samples.length) ? i + batchSize : samples.length;
+      final batch = samples.sublist(i, end).map((s) => s.encode()).join(';');
+      await send('U,$batch');
+      onProgress?.call(end, samples.length);
+      // small gap so slower BLE stacks don't drop writes under load
+      await Future.delayed(const Duration(milliseconds: 10));
+    }
+
+    final endLine = await sendAndWait(
+      'UPLOAD_END',
+      (l) => l.startsWith('UPLOAD_OK') || l.startsWith('ERR:'),
+    );
+    if (endLine.startsWith('ERR:')) {
+      throw Exception('Upload verification failed: $endLine');
+    }
+  }
+
+  Future<void> playUploaded({
+    required PlaybackMode mode,
+    required double thresholdKg,
+    List<double>? directionalThresholds,
+    double speedFactor = 1.0,
+    required int sets,
+    required int reps,
+    required int restSeconds,
+  }) async {
+    _validateSpeed(speedFactor);
+    if (sets < 1 || reps < 1 || restSeconds < 0) {
+      throw ArgumentError('Invalid playback sets/repetitions/rest settings.');
+    }
+
+    String params;
+    if (mode == PlaybackMode.passive) {
+      // ESP32 PASSIVE parser: MODE,SPEED,SETS,REPS,REST.
+      params = '${mode.wire},${speedFactor.toStringAsFixed(2)},$sets,$reps,$restSeconds';
+    } else {
+      final values = directionalThresholds ?? List<double>.filled(6, thresholdKg);
+      _validateSixThresholds(values, 'Playback');
+      params = '${mode.wire},' +
+          values.map((v) => v.toStringAsFixed(2)).join(',') +
+          ',${speedFactor.toStringAsFixed(2)},$sets,$reps,$restSeconds';
+    }
+
+    final line = await sendAndWait(
+      'PLAYUPLOADED:$params',
+      (l) => l == 'PLAYBACK_STARTED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 15),
+    );
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP rejected playback: $line');
+    }
+  }
+
+  Future<void> stopPlayback() async {
+    // STOP is a real device handshake. The ESP waits for the Mega to
+    // acknowledge STOPPED before replying to the phone.
+    final line = await sendAndWait(
+      'STOP',
+      (l) => l == 'STOPPED' || l.startsWith('RECORD_STOPPED') || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 10),
+    );
+
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP/Mega rejected playback stop: $line');
+    }
+  }
+
+    // ============================================================
+  // FREE MODE
+  // ============================================================
+
+  Future<void> startFreeMode({
+    required double m1ForwardKg,
+    required double m1BackwardKg,
+    required double m2ForwardKg,
+    required double m2BackwardKg,
+    required double m3ForwardKg,
+    required double m3BackwardKg,
+    bool restricted = false,
+    double xLimitCm = 0,
+    double yLimitCm = 0,
+    double zLimitCm = 0,
+  }) async {
+    // ESP32 protocol:
+    // FREE,M1_FWD,M1_BWD,M2_FWD,M2_BWD,M3_FWD,M3_BWD,MODE,X,Y,Z
+    // Forward thresholds are positive magnitudes for negative force;
+    // backward thresholds are positive magnitudes for positive force.
+    final thresholds = [
+      m1ForwardKg,
+      m1BackwardKg,
+      m2ForwardKg,
+      m2BackwardKg,
+      m3ForwardKg,
+      m3BackwardKg,
+    ];
+    if (thresholds.any((value) => !value.isFinite || value <= 0)) {
+      throw ArgumentError('All six Free Mode thresholds must be greater than 0 kg.');
+    }
+
+    if (restricted &&
+        (!xLimitCm.isFinite || !yLimitCm.isFinite || !zLimitCm.isFinite ||
+            xLimitCm <= 0 || yLimitCm <= 0 || zLimitCm <= 0)) {
+      throw ArgumentError('Restricted Free Mode requires positive X, Y and Z limits.');
+    }
+
+    final mode = restricted ? 'RESTRICTED' : 'INDEPENDENT';
+    final command = 'FREE,'
+        '${m1ForwardKg.toStringAsFixed(2)},'
+        '${m1BackwardKg.toStringAsFixed(2)},'
+        '${m2ForwardKg.toStringAsFixed(2)},'
+        '${m2BackwardKg.toStringAsFixed(2)},'
+        '${m3ForwardKg.toStringAsFixed(2)},'
+        '${m3BackwardKg.toStringAsFixed(2)},'
+        '$mode,'
+        '${xLimitCm.toStringAsFixed(2)},'
+        '${yLimitCm.toStringAsFixed(2)},'
+        '${zLimitCm.toStringAsFixed(2)}';
+
+    final line = await sendAndWait(
+      command,
+      (l) => l == 'FREE_STARTED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 15),
+    );
+
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP rejected Free Mode: $line');
+    }
+
+    _freeModeActive = true;
+  }
+
+
+  Future<void> startMotionFreeMode({
+    required double thresholdKg,
+    required List<MotionSample> samples,
+  }) async {
+    if (samples.length < 2 || samples.length > 150) {
+      throw Exception('Motion path must contain 2 to 150 points');
+    }
+
+    final begin = await sendAndWait(
+      'MFREE_BEGIN,${samples.length},${thresholdKg.toStringAsFixed(2)}',
+      (l) => l == 'MFREE_UPLOAD_READY' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+    if (begin.startsWith('ERR:')) throw Exception('ESP rejected motion path: $begin');
+
+    for (final s in samples) {
+      await send('MFREE_POINT,${s.p1},${s.p2},${s.p3}');
+      await Future.delayed(const Duration(milliseconds: 8));
+    }
+
+    final end = await sendAndWait(
+      'MFREE_END',
+      (l) => l == 'MFREE_STARTED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 10),
+    );
+    if (end.startsWith('ERR:')) throw Exception('Motion path start failed: $end');
+    _freeModeActive = true;
+  }
+
+  Future<void> stopMotionFreeMode() async {
+    final line = await sendAndWait(
+      'MFREE_STOP',
+      (l) => l == 'MFREE_STOPPED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+    if (line.startsWith('ERR:')) throw Exception('ESP rejected motion-free stop: $line');
+    _freeModeActive = false;
+  }
+  Future<void> stopFreeMode() async {
+    final line = await sendAndWait(
+      'FREE_STOP',
+      (l) => l == 'FREE_STOPPED' || l == 'STOPPED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP rejected Free Mode stop: $line');
+    }
+
+    _freeModeActive = false;
+  }
+
+  // ============================================================
+  // STRENGTH TEST (ISOMETRIC / ELASTIC)
+  // Motors stay static on the ESP/Mega side - this only starts/stops
+  // the raw load-cell stream. Listen to [strengthSamples] for data.
+  // ============================================================
+
+  Future<void> startStrengthTest() async {
+    final line = await sendAndWait(
+      'STRENGTH_START',
+      (l) => l == 'STRENGTH_STARTED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP rejected Strength Test: $line');
+    }
+  }
+
+  // ============================================================
+  // GRAVITY LUT CALIBRATION
+  // Phone -> ESP: LUT_START
+  // ESP -> Phone: TARE_PENDING, TARE_DONE, GRAVITY_CAL_STARTED,
+  //               LUT_PROGRESS,<captured>,161,
+  //               GRAVITY_CAL_COMPLETE (or ERR:...)
+  // ESP handles the Mega CAL_POINT / CAL_ACK stop-and-wait handshake.
+  // ============================================================
+  Future<void> startGravityLutCalibration({
+    void Function(int captured, int total)? onProgress,
+    void Function(String status)? onStatus,
+    Duration timeout = const Duration(minutes: 12),
+  }) async {
+    final completer = Completer<String>();
+    late final StreamSubscription<String> subscription;
+
+    subscription = lines.listen((line) {
+      if (line == 'TARE_PENDING' ||
+          line == 'TARE_DONE' ||
+          line == 'GRAVITY_CAL_STARTED') {
+        onStatus?.call(line);
+        return;
+      }
+
+      if (line.startsWith('LUT_PROGRESS,')) {
+        final parts = line.split(',');
+        if (parts.length >= 3) {
+          final captured = int.tryParse(parts[1]) ?? 0;
+          final total = int.tryParse(parts[2]) ?? 161;
+          onProgress?.call(captured, total);
+        }
+        return;
+      }
+
+      if (line == 'GRAVITY_CAL_COMPLETE' || line.startsWith('ERR:')) {
+        if (!completer.isCompleted) completer.complete(line);
+      }
+    });
+
+    try {
+      await send('LUT_START');
+      final result = await completer.future.timeout(timeout);
+      if (result.startsWith('ERR:')) {
+        throw Exception('Gravity LUT calibration failed: $result');
+      }
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
+  // ============================================================
+  // PATIENT REFERENCE CALIBRATION
+  // Patient must remain naturally supported and still at HOME.
+  // ESP gathers 20 fresh synchronized HX711 samples in loop context.
+  // Phone -> ESP: PATIENT_CALIBRATE
+  // ESP -> Phone: PATIENT_CAL_PENDING, PATIENT_CAL_PROGRESS,n,20,
+  //               PATIENT_CALIBRATION_DONE (or ERR:...)
+  // ============================================================
+  Future<void> startPatientCalibration({
+    void Function(int captured, int total)? onProgress,
+    void Function(String status)? onStatus,
+    Duration timeout = const Duration(seconds: 45),
+  }) async {
+    final completer = Completer<String>();
+    late final StreamSubscription<String> subscription;
+
+    subscription = lines.listen((line) {
+      if (line == 'PATIENT_CAL_PENDING') {
+        onStatus?.call(line);
+        return;
+      }
+
+      if (line.startsWith('PATIENT_CAL_PROGRESS,')) {
+        final parts = line.split(',');
+        if (parts.length >= 3) {
+          final captured = int.tryParse(parts[1]) ?? 0;
+          final total = int.tryParse(parts[2]) ?? 20;
+          onProgress?.call(captured, total);
+        }
+        return;
+      }
+
+      if (line == 'PATIENT_CALIBRATION_DONE' || line.startsWith('ERR:')) {
+        if (!completer.isCompleted) completer.complete(line);
+      }
+    });
+
+    try {
+      await send('PATIENT_CALIBRATE');
+      final result = await completer.future.timeout(timeout);
+      if (result.startsWith('ERR:')) {
+        throw Exception('Patient calibration failed: $result');
+      }
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
+  Future<void> stopStrengthTest() async {
+    final line = await sendAndWait(
+      'STRENGTH_STOP',
+      (l) => l == 'STRENGTH_STOPPED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP rejected Strength Test stop: $line');
+    }
+  }
+
+  // ============================================================
+  // ANKLE MOMENT MODE
+  // Phone -> ESP -> Mega
+  // One repetition: Home -> +Angle -> Home -> -Angle -> Home
+  // ============================================================
+
+  Future<void> startAnkleMoment({
+    required double frontDegrees,
+    required double backDegrees,
+    required String mode,
+    required double thresholdKg,
+    required int sets,
+    required int reps,
+    required int restSeconds,
+  }) async {
+    final line = await sendAndWait(
+      'ANKLE_START,${frontDegrees.toStringAsFixed(2)},'
+      '${backDegrees.toStringAsFixed(2)},$mode,'
+      '${thresholdKg.toStringAsFixed(3)},$sets,$reps,$restSeconds',
+      (l) => l == 'ANKLE_STARTED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP rejected Ankle Moment start: $line');
+    }
+  }
+
+  Future<void> startAnkleFreeMode({required double thresholdKg}) async {
+    final line = await sendAndWait(
+      'ANKLE_FREE,${thresholdKg.toStringAsFixed(3)}',
+      (l) => l == 'ANKLE_STARTED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP rejected Ankle Free start: $line');
+    }
+  }
+
+  Future<void> stopAnkleMoment() async {
+    final line = await sendAndWait(
+      'ANKLE_STOP',
+      (l) => l == 'ANKLE_STOPPED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP rejected Ankle stop: $line');
+    }
+  }
+
+  // ============================================================
+  // TRAJECTORY MODE
+  // Phone -> ESP -> Mega
+  // The Mega performs the XYZ kinematics and synchronized motion.
+  // Each point is sent individually so BLE packet size is not a
+  // limitation. The Mega queues up to 150 points and executes them
+  // in the exact order received.
+  // ============================================================
+
+  Future<void> home() async {
+    final line = await sendAndWait(
+      'HOME',
+      (l) => l == 'OK' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 10),
+    );
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP rejected Home: $line');
+    }
+  }
+
+  Future<void> startTrajectory(
+    List<List<double>> points, {
+    String mode = 'PASSIVE',
+    double thresholdKg = 1.0,
+    List<double>? directionalThresholds,
+    double speedFactor = 1.0,
+    int sets = 1,
+    int reps = 1,
+    int restSeconds = 0,
+    void Function(int sent, int total)? onPointSent,
+  }) async {
+    if (points.isEmpty) throw Exception('Trajectory must contain at least one point.');
+    if (points.length > 150) throw Exception('Maximum 150 trajectory points.');
+    final normalizedMode = mode.trim().toUpperCase();
+    if (!['PASSIVE', 'ASSISTIVE', 'RESISTIVE', 'TRIGGERED'].contains(normalizedMode)) {
+      throw Exception('Invalid trajectory control mode.');
+    }
+    if (sets < 1 || reps < 1 || restSeconds < 0) {
+      throw Exception('Invalid trajectory sets/repetitions/rest settings.');
+    }
+    _validateSpeed(speedFactor);
+    final values = directionalThresholds ?? List<double>.filled(6, thresholdKg);
+    if (normalizedMode != 'PASSIVE') _validateSixThresholds(values, 'Trajectory');
+
+    // Correct firmware handshake: begin, await READY, send each point and
+    // await its ACK, configure and await Mega ACK, then run.
+    final begin = await sendAndWait(
+      'TRAJ_BEGIN',
+      (l) => l == 'TRAJ_READY' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 10),
+    );
+    if (begin.startsWith('ERR:')) throw Exception('Trajectory begin failed: $begin');
+
+    for (int i = 0; i < points.length; i++) {
+      final p = points[i];
+      if (p.length != 3 || p.any((v) => !v.isFinite)) {
+        throw Exception('Invalid trajectory point ${i + 1}.');
+      }
+      final line = await sendAndWait(
+        'TRAJ_POINT,${p[0].toStringAsFixed(3)},${p[1].toStringAsFixed(3)},${p[2].toStringAsFixed(3)}',
+        (l) => l == 'TRAJ_POINT_OK' || l.startsWith('ERR:'),
+        timeout: const Duration(seconds: 10),
+      );
+      if (line.startsWith('ERR:')) throw Exception('Trajectory point ${i + 1} rejected: $line');
+      onPointSent?.call(i + 1, points.length);
+    }
+
+    final thresholdValues = normalizedMode == 'PASSIVE' ? List<double>.filled(6, 1.0) : values;
+    final config = 'TRAJ_CONFIG,$normalizedMode,' +
+        thresholdValues.map((v) => v.toStringAsFixed(2)).join(',') +
+        ',${speedFactor.toStringAsFixed(2)},$sets,$reps,$restSeconds';
+    final configured = await sendAndWait(
+      config,
+      (l) => l == 'TRAJ_CONFIG_OK' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 15),
+    );
+    if (configured.startsWith('ERR:')) throw Exception('Trajectory configuration failed: $configured');
+
+    final run = await sendAndWait(
+      'TRAJ_RUN',
+      (l) => l == 'TRAJ_STARTED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 15),
+    );
+    if (run.startsWith('ERR:')) throw Exception('Trajectory run failed: $run');
+  }
+
+  Future<void> stopTrajectory() async {
+    final line = await sendAndWait(
+      'TRAJ_STOP',
+      (l) => l == 'TRAJ_STOPPED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+
+    if (line.startsWith('ERR:')) {
+      throw Exception('ESP/Mega rejected trajectory stop: $line');
+    }
+  }
+
+}

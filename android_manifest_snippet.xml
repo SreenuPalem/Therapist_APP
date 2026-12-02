@@ -1,0 +1,7 @@
+<!-- Add these inside android/app/src/main/AndroidManifest.xml, ABOVE the <application> tag -->
+
+<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+
+<!-- android/app/build.gradle: minSdkVersion 21+, targetSdkVersion 31+ recommended -->
