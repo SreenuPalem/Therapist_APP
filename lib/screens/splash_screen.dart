@@ -111,16 +111,15 @@ class _SplashScreenState extends State<SplashScreen>
                       animation: _step(0.3, 0.65),
                       child: ShaderMask(
                         shaderCallback: (r) => const LinearGradient(
-                          colors: [AppColors.ink, AppColors.ink, AppColors.primary, AppColors.mint],
-                          stops: [0, 0.48, 0.52, 1],
+                          colors: [AppColors.primary, AppColors.primaryBright, AppColors.mint],
                         ).createShader(r),
                         child: Text(
-                          'BloomRehab',
+                          'THERABOT',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: wide ? 48 : 40,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: wide ? -1.6 : -1.3,
+                            fontSize: wide ? 56 : 46,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: wide ? 4 : 3,
                           ),
                         ),
                       ),
@@ -168,7 +167,7 @@ class _SplashScreenState extends State<SplashScreen>
                     FadeTransition(
                       opacity: _step(0.7, 1.0),
                       child: const Text(
-                        'Therabot  •  Anthera Dynamics',
+                        'by Anthera Dynamics',
                         style: TextStyle(
                           color: AppColors.faint,
                           fontSize: 12,
