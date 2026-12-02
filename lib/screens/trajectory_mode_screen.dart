@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/ble_link.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 /// A trajectory waypoint. Coordinates are in cm, matching the existing
 /// BloomRehab trajectory/BLE interface.
@@ -1658,60 +1659,90 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.navy,
-        titleSpacing: 16,
-        leading: IconButton(
-          tooltip: 'Back',
-          onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.arrow_back),
-        ),
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Trajectory Motion',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-            ),
-            Text(
-              'Create a custom path. Add points, preview the path, and run the motion.',
-              style: TextStyle(fontSize: 12, color: Color(0xFF61718A)),
-            ),
-          ],
-        ),
-        actions: [
-          OutlinedButton.icon(
-            onPressed: _showHelp,
-            icon: const Icon(Icons.help_outline),
-            label: const Text('Help'),
-          ),
-          const SizedBox(width: 10),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _loadExample,
-            icon: const Icon(Icons.folder_open_outlined),
-            label: const Text('Load Example'),
-          ),
-          const SizedBox(width: 14),
-          Row(
-            children: [
-              const Icon(Icons.bluetooth, size: 20),
-              const SizedBox(width: 5),
-              Icon(
-                Icons.circle,
-                size: 9,
-                color: connected ? Colors.green : Colors.red,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(84),
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final narrow = c.maxWidth < 760;
+            Widget glass({required IconData icon, required String label, VoidCallback? onTap}) {
+              final btn = Material(
+                color: Colors.white.withOpacity(0.12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                  side: BorderSide(color: Colors.white.withOpacity(0.2)),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                  onTap: onTap,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: narrow ? 10 : 14, vertical: 10),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, color: Colors.white.withOpacity(onTap == null ? 0.4 : 1), size: 20),
+                        if (!narrow) ...[
+                          const SizedBox(width: 8),
+                          Text(label, style: TextStyle(color: Colors.white.withOpacity(onTap == null ? 0.4 : 1), fontWeight: FontWeight.w700)),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              );
+              return Tooltip(message: label, child: btn);
+            }
+
+            return Container(
+              decoration: const BoxDecoration(gradient: AppColors.heroGradient),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Trajectory Motion',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+                            ),
+                            if (!narrow)
+                              Text(
+                                'Create a custom path. Add points, preview the path, and run the motion.',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12.5, color: Colors.white.withOpacity(0.72)),
+                              ),
+                          ],
+                        ),
+                      ),
+                      glass(icon: Icons.help_outline_rounded, label: 'Help', onTap: _showHelp),
+                      const SizedBox(width: 8),
+                      glass(icon: Icons.folder_open_outlined, label: 'Load Example', onTap: _busy ? null : _loadExample),
+                      const SizedBox(width: 10),
+                      StatusPill(
+                        label: connected ? 'Connected' : (narrow ? 'Offline' : 'Disconnected'),
+                        color: connected ? const Color(0xFF4ADE80) : const Color(0xFFFCA5A5),
+                        onDark: true,
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(width: 6),
-              Text(
-                connected ? 'Connected' : 'Disconnected',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(width: 16),
-            ],
-          ),
-        ],
+            );
+          },
+        ),
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -1740,76 +1771,113 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
   }
 
   Widget _buildSteps() {
+    final steps = [
+      (1, 'Define Points', 'Add or capture waypoints', true),
+      (2, 'Generate Path', 'Line / Arc / Mixed', _generatedReady),
+      (3, 'Preview & Adjust', 'Check path and parameters', _generatedReady),
+      (4, 'Run Motion', 'Send to device', _started),
+    ];
     return _card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        child: Row(
-          children: [
-            _step(1, 'Define Points', 'Add or capture waypoints', true),
-            _stepConnector(),
-            _step(2, 'Generate Path', 'Line / Arc / Mixed', _generatedReady),
-            _stepConnector(),
-            _step(
-              3,
-              'Preview & Adjust',
-              'Check path and parameters',
-              _generatedReady,
-            ),
-            _stepConnector(),
-            _step(4, 'Run Motion', 'Send to device', _started),
-          ],
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final narrow = c.maxWidth < 640;
+            final children = <Widget>[];
+            for (var i = 0; i < steps.length; i++) {
+              final st = steps[i];
+              children.add(_step(st.$1, st.$2, st.$3, st.$4, compact: narrow));
+              if (i < steps.length - 1) children.add(_stepConnector(active: steps[i + 1].$4, compact: narrow));
+            }
+            return Row(children: children);
+          },
         ),
       ),
     );
   }
 
-  Widget _step(int n, String title, String subtitle, bool active) {
-    return Expanded(
-      child: Row(
+  Widget _step(int n, String title, String subtitle, bool active, {bool compact = false}) {
+    final badge = AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: active ? AppColors.buttonGradient : null,
+        color: active ? null : AppColors.surfaceMuted,
+        border: Border.all(color: active ? Colors.transparent : AppColors.border, width: 1.5),
+        boxShadow: active ? AppShadows.raised : null,
+      ),
+      child: Text(
+        '$n',
+        style: TextStyle(
+          color: active ? Colors.white : AppColors.faint,
+          fontWeight: FontWeight.w800,
+          fontSize: 15,
+        ),
+      ),
+    );
+    if (compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor:
-                active ? AppColors.primary : const Color(0xFFB7C1CF),
+          badge,
+          const SizedBox(height: 6),
+          SizedBox(
+            width: 64,
             child: Text(
-              '$n',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
+              title,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 10.5,
+                height: 1.2,
+                color: active ? AppColors.ink : AppColors.muted,
               ),
             ),
           ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    color: AppColors.muted,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
-      ),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        badge,
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 13.5,
+                color: active ? AppColors.ink : AppColors.muted,
+              ),
+            ),
+            Text(
+              subtitle,
+              style: const TextStyle(fontSize: 11, color: AppColors.muted),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
-  Widget _stepConnector() => Container(
-        width: 34,
-        height: 1,
-        color: const Color(0xFFD7DEE8),
+  Widget _stepConnector({bool active = false, bool compact = false}) => Expanded(
+        child: Container(
+          height: 3,
+          margin: EdgeInsets.only(left: 10, right: 10, bottom: compact ? 28 : 0),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(2),
+            gradient: active ? AppColors.buttonGradient : null,
+            color: active ? null : AppColors.divider,
+          ),
+        ),
       );
 
   Widget _buildWide() {
@@ -3394,18 +3462,24 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
   Widget _title(String text, IconData icon) {
     return Row(
       children: [
-        Icon(
-          icon,
-          size: 19,
-          color: AppColors.primary,
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: AppColors.primarySoft,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: AppColors.primary),
         ),
-        const SizedBox(width: 7),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
             text,
             style: const TextStyle(
-              fontSize: 14.5,
+              fontSize: 15,
               fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+              letterSpacing: -0.2,
             ),
           ),
         ),
@@ -3413,14 +3487,16 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     );
   }
 
+
   Widget _valueBox(String label, double? value, Color bg) {
     return Expanded(
       child: Container(
-        height: 63,
-        padding: const EdgeInsets.all(5),
+        height: 66,
+        padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          border: Border.all(color: AppColors.divider),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -3438,7 +3514,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w900,
-                color: Color(0xFF1F4F93),
+                color: AppColors.navy,
               ),
             ),
             const Text(
@@ -3460,9 +3536,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         decoration: InputDecoration(
           labelText: label,
           isDense: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(9),
-          ),
         ),
       ),
     );
@@ -3512,19 +3585,14 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE0E6EE)),
-        boxShadow: const [
-          BoxShadow(
-            blurRadius: 10,
-            offset: Offset(0, 3),
-            color: Color(0x0E000000),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
       ),
       child: child,
     );
   }
+
 }
 
 class _Pair {
