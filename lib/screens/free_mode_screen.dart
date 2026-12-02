@@ -23,9 +23,8 @@ class FreeModeScreen extends StatefulWidget {
 }
 
 class _FreeModeScreenState extends State<FreeModeScreen> {
-  // Used only by Play in Motion. Normal Free Mode uses six directional thresholds below.
-  final TextEditingController _thresholdController =
-      TextEditingController(text: '2.0');
+  // Six directional thresholds, used by Free Mode, Restricted Free Mode
+  // and Play in Motion.
   final TextEditingController _m1ForwardController =
       TextEditingController(text: '1.0');
   final TextEditingController _m1BackwardController =
@@ -46,6 +45,12 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
       TextEditingController(text: '15.0');
   final TextEditingController _unityIpController =
       TextEditingController(text: '192.168.0.14');
+
+  // Free Mode / Restricted Free Mode speed: SPEED,<0.5-2.0>.
+  double _freeSpeed = 1.0;
+  // Play in Motion speed: MFREE_BEGIN / MFREE_SPEED, 0.5-20.
+  double _motionSpeed = 2.0;
+  bool _sendingSpeed = false;
 
   bool _restricted = false;
   bool _motionFree = false;
@@ -145,9 +150,10 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
   }
 
   Future<void> _startMotionFreeMode() async {
-    final threshold = double.tryParse(_thresholdController.text.trim());
-    if (threshold == null || threshold <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a valid threshold')));
+    final thresholds = _readThresholds();
+    if (thresholds == null || thresholds.any((v) => v > 50)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Enter six thresholds between 0 and 50 kg.')));
       return;
     }
     final motion = _selectedMotion;
@@ -164,7 +170,8 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     try {
       UnityPositionLink.instance.setUnityDevice(ip: unityIp, port: 5005);
       await BleLink.instance.startMotionFreeMode(
-        thresholdKg: threshold,
+        directionalThresholds: thresholds,
+        speedFactor: _motionSpeed,
         samples: _pathForDevice(motion),
       );
       await UnityPositionLink.instance.start();
@@ -175,6 +182,108 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
       setState(() => _busy = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not start Play in Motion: $e')));
     }
+  }
+
+  /// The six thresholds in ESP order, or null if any is not a positive number.
+  List<double>? _readThresholds() {
+    final values = [
+      _m1ForwardController, _m1BackwardController,
+      _m2ForwardController, _m2BackwardController,
+      _m3ForwardController, _m3BackwardController,
+    ].map((c) => double.tryParse(c.text.trim())).toList();
+    if (values.any((v) => v == null || !v.isFinite || v <= 0)) return null;
+    return values.cast<double>();
+  }
+
+  /// Sends a new speed to the device while a mode is running.
+  Future<void> _applyLiveSpeed() async {
+    if (!_running || _sendingSpeed) return;
+    setState(() => _sendingSpeed = true);
+    try {
+      if (_motionFree) {
+        await BleLink.instance.updateMotionFreeSpeed(_motionSpeed);
+      } else {
+        await BleLink.instance.updateGlobalSpeed(_freeSpeed);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not change speed: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _sendingSpeed = false);
+    }
+  }
+
+  Widget _speedCard() {
+    final motion = _motionFree;
+    final value = motion ? _motionSpeed : _freeSpeed;
+    final min = 0.5;
+    final max = motion ? 20.0 : 2.0;
+    final divisions = motion ? 39 : 15;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.speed_rounded, color: _primaryColor, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('Speed',
+                    style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+              ),
+              if (_sendingSpeed)
+                const Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: SizedBox(
+                      width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+                child: Text(
+                  '${value.toStringAsFixed(motion ? 1 : 2)}x',
+                  style: const TextStyle(color: _primaryColor, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: value.clamp(min, max).toDouble(),
+            min: min,
+            max: max,
+            divisions: divisions,
+            label: '${value.toStringAsFixed(motion ? 1 : 2)}x',
+            onChanged: (_busy || _homing)
+                ? null
+                : (v) => setState(() {
+                      if (motion) {
+                        _motionSpeed = v;
+                      } else {
+                        _freeSpeed = v;
+                      }
+                    }),
+            onChangeEnd: (_) => _applyLiveSpeed(),
+          ),
+          Text(
+            motion
+                ? 'Play in Motion speed, 0.5 to 20. You can change it while running.'
+                : 'Movement speed, 0.5 to 2.0 (1.0 is normal). You can change it while running.',
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade600, height: 1.4),
+          ),
+        ],
+      ),
+    );
   }
 
   void _resetPositionStats() {
@@ -275,6 +384,8 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
         ip: unityIp,
         port: 5005,
       );
+
+      await BleLink.instance.updateGlobalSpeed(_freeSpeed);
 
       await BleLink.instance.startFreeMode(
         m1ForwardKg: m1Forward!,
@@ -1110,33 +1221,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                       const SizedBox(height: 16),
                     ],
 
-                    if (_motionFree) ...[
-                      TextField(
-                        controller: _thresholdController,
-                        enabled: !_running && !_busy && !_homing,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: InputDecoration(
-                          labelText: 'Play in Motion Force Threshold',
-                          hintText: 'Example: 2.0',
-                          suffixText: 'kg',
-                          prefixIcon: const Icon(Icons.speed_rounded, color: _primaryColor),
-                          filled: true,
-                          fillColor: AppColors.surfaceMuted,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide.none,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(color: AppColors.border),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(color: _primaryColor, width: 1.5),
-                          ),
-                        ),
-                      ),
-                    ] else ...[
+                    ...[
                       _sectionTitle('Directional Force Thresholds', 'Set separate forward and backward force limits for each motor'),
                       const SizedBox(height: 12),
                       _motorThresholdRow(
@@ -1165,6 +1250,9 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                         ),
                       ),
                     ],
+
+                    const SizedBox(height: 16),
+                    _speedCard(),
 
                     const SizedBox(height: 16),
 

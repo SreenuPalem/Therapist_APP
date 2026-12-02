@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -11,8 +12,12 @@ import '../models/motion.dart';
 /// Protocol summary (see the .ino header comment for full detail):
 ///   PING / RECORD / STOP / GETDATA / CLEARRECORD /
 ///   UPLOAD_BEGIN,<n> / U,<samples> / UPLOAD_END /
-///   PLAYUPLOADED:<mode>[,<thr>],<sets>,<reps>,<rest> / CLEAR /
+///   PLAYUPLOADED:<mode>,<6 thresholds>,<speed>,<sets>,<reps>,<rest>
+///   (PASSIVE: <speed>,<sets>,<reps>,<rest>) / CLEAR /
 ///   FREE,<M1_FWD>,<M1_BWD>,<M2_FWD>,<M2_BWD>,<M3_FWD>,<M3_BWD>,<mode>,<X>,<Y>,<Z> / FREE_STOP
+///   SPEED,<0.5-2.0> (live speed for playback and Free Mode)
+///   MFREE_BEGIN,<M1F>,<M1B>,<M2F>,<M2B>,<M3F>,<M3B>,<speed> / MFREE_POINT,x,y,z /
+///   MFREE_END / MFREE_SPEED,<0.5-20> / MFREE_STOP
 class BleLink {
   BleLink._() {
     // Strength Test data ("SD,<w1>,<w2>,<w3>") rides on the same
@@ -547,23 +552,38 @@ class BleLink {
   }
 
 
+  /// Play in Motion (path-constrained free mode).
+  /// ESP32 protocol: MFREE_BEGIN,<M1F>,<M1B>,<M2F>,<M2B>,<M3F>,<M3B>,<speed>
+  /// then MFREE_POINT,x,y,z for each point and MFREE_END.
   Future<void> startMotionFreeMode({
-    required double thresholdKg,
+    required List<double> directionalThresholds,
+    double speedFactor = 2.0,
     required List<MotionSample> samples,
   }) async {
     if (samples.length < 2 || samples.length > 150) {
       throw Exception('Motion path must contain 2 to 150 points');
     }
+    if (directionalThresholds.length != 6 ||
+        directionalThresholds.any((v) => !v.isFinite || v <= 0 || v > 50)) {
+      throw ArgumentError('Play in Motion needs six thresholds between 0 and 50 kg.');
+    }
+    _validateMotionFreeSpeed(speedFactor);
 
     final begin = await sendAndWait(
-      'MFREE_BEGIN,${samples.length},${thresholdKg.toStringAsFixed(2)}',
+      'MFREE_BEGIN,' +
+          directionalThresholds.map((v) => v.toStringAsFixed(2)).join(',') +
+          ',${speedFactor.toStringAsFixed(2)}',
       (l) => l == 'MFREE_UPLOAD_READY' || l.startsWith('ERR:'),
       timeout: const Duration(seconds: 8),
     );
     if (begin.startsWith('ERR:')) throw Exception('ESP rejected motion path: $begin');
 
     for (final s in samples) {
-      await send('MFREE_POINT,${s.p1},${s.p2},${s.p3}');
+      final xyz = motorStepsToXyzCm(s.p1, s.p2, s.p3);
+      await send('MFREE_POINT,'
+          '${xyz[0].toStringAsFixed(3)},'
+          '${xyz[1].toStringAsFixed(3)},'
+          '${xyz[2].toStringAsFixed(3)}');
       await Future.delayed(const Duration(milliseconds: 8));
     }
 
@@ -574,6 +594,37 @@ class BleLink {
     );
     if (end.startsWith('ERR:')) throw Exception('Motion path start failed: $end');
     _freeModeActive = true;
+  }
+
+  /// Converts recorded motor positions (steps) to Cartesian XYZ in cm.
+  /// Mirrors getFreeXYZ() on the Mega, which MFREE_POINT expects as input.
+  static List<double> motorStepsToXyzCm(int p1, int p2, int p3) {
+    const linkLengthCm = 30.0;
+    const m1StepsPerCm = 1000.0 / 25;
+    const m2StepsPerDeg = 2000.0 / 90.0;
+    const m3StepsPerDeg = 8000.0 / 90.0;
+    final thetaV = (p2 / m2StepsPerDeg) * math.pi / 180.0;
+    final thetaP = (-p3 / m3StepsPerDeg) * math.pi / 180.0;
+    final radialExtension = -p1 / m1StepsPerCm;
+    final r = radialExtension + linkLengthCm * math.cos(thetaV);
+    return [
+      r * math.cos(thetaP),
+      r * math.sin(thetaP),
+      linkLengthCm * math.sin(thetaV),
+    ];
+  }
+
+  void _validateMotionFreeSpeed(double speedFactor) {
+    if (!speedFactor.isFinite || speedFactor < 0.5 || speedFactor > 20.0) {
+      throw ArgumentError('Play in Motion speed must be between 0.5 and 20.');
+    }
+  }
+
+  /// Changes the Play in Motion speed while it is running.
+  /// The ESP forwards MFREE_SPEED to the Mega and sends no reply to the phone.
+  Future<void> updateMotionFreeSpeed(double speedFactor) async {
+    _validateMotionFreeSpeed(speedFactor);
+    await send('MFREE_SPEED,${speedFactor.toStringAsFixed(2)}');
   }
 
   Future<void> stopMotionFreeMode() async {

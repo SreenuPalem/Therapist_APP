@@ -24,8 +24,14 @@ class _PlayMotionListScreenState
   final TextEditingController _searchController =
       TextEditingController();
 
-  final TextEditingController _thresholdController =
-      TextEditingController();
+  // Six directional thresholds, in the order the ESP expects:
+  // M1 Forward, M1 Backward, M2 Forward, M2 Backward, M3 Forward, M3 Backward.
+  final List<TextEditingController> _thresholdControllers =
+      List.generate(6, (_) => TextEditingController());
+
+  // Common speed factor (0.5 to 2.0), sent with every playback mode.
+  final TextEditingController _speedController =
+      TextEditingController(text: '1.00');
 
   final TextEditingController _setsController =
       TextEditingController(text: '1');
@@ -65,7 +71,10 @@ class _PlayMotionListScreenState
   @override
   void dispose() {
     _searchController.dispose();
-    _thresholdController.dispose();
+    for (final c in _thresholdControllers) {
+      c.dispose();
+    }
+    _speedController.dispose();
     _setsController.dispose();
     _repsController.dispose();
     _restController.dispose();
@@ -274,24 +283,30 @@ class _PlayMotionListScreenState
             ) ??
             0;
 
-    double threshold =
-        double.tryParse(
-              _thresholdController.text.trim(),
-            ) ??
-            mode.defaultThresholdKg;
+    final thresholds = _thresholdControllers.map((c) {
+      final v = double.tryParse(c.text.trim()) ?? mode.defaultThresholdKg;
+      return v.isFinite && v > 0 ? v : mode.defaultThresholdKg;
+    }).toList();
+
+    double speed = double.tryParse(_speedController.text.trim()) ?? 1.0;
+    if (!speed.isFinite) speed = 1.0;
+    speed = speed.clamp(0.5, 2.0).toDouble();
 
     if (sets < 1) sets = 1;
     if (reps < 1) reps = 1;
     if (rest < 0) rest = 0;
-    if (threshold < 0) threshold = 0;
 
     return MotionPlaybackConfig(
       motion: currentMotion!,
       mode: mode,
       thresholdKg:
           mode.needsThreshold
-              ? threshold
+              ? thresholds.first
               : 0,
+      directionalThresholds: mode.needsThreshold
+          ? thresholds
+          : const [1, 1, 1, 1, 1, 1],
+      speedFactor: speed,
       sets: sets,
       reps: reps,
       restSeconds: rest,
@@ -308,8 +323,12 @@ class _PlayMotionListScreenState
       setState(() {
         mode = existing.mode;
 
-        _thresholdController.text =
-            existing.thresholdKg.toString();
+        for (var i = 0; i < 6; i++) {
+          _thresholdControllers[i].text = existing.mode.needsThreshold
+              ? existing.directionalThresholds[i].toString()
+              : existing.mode.defaultThresholdKg.toString();
+        }
+        _speedController.text = existing.speedFactor.toStringAsFixed(2);
 
         _setsController.text =
             existing.sets.toString();
@@ -324,13 +343,19 @@ class _PlayMotionListScreenState
       setState(() {
         mode = PlaybackMode.passive;
 
-        _thresholdController.text =
-            mode.defaultThresholdKg.toString();
+        _setThresholds(mode.defaultThresholdKg);
+        _speedController.text = '1.00';
 
         _setsController.text = '1';
         _repsController.text = '1';
         _restController.text = '0';
       });
+    }
+  }
+
+  void _setThresholds(double value) {
+    for (final c in _thresholdControllers) {
+      c.text = value.toString();
     }
   }
 
@@ -340,8 +365,7 @@ class _PlayMotionListScreenState
     setState(() {
       mode = newMode;
 
-      _thresholdController.text =
-          newMode.defaultThresholdKg.toString();
+      _setThresholds(newMode.defaultThresholdKg);
     });
   }
 
@@ -447,8 +471,8 @@ class _PlayMotionListScreenState
     setState(() {
       mode = PlaybackMode.passive;
 
-      _thresholdController.text =
-          mode.defaultThresholdKg.toString();
+      _setThresholds(mode.defaultThresholdKg);
+      _speedController.text = '1.00';
 
       _setsController.text = '1';
       _repsController.text = '1';
@@ -469,8 +493,8 @@ class _PlayMotionListScreenState
 
       mode = PlaybackMode.passive;
 
-      _thresholdController.text =
-          mode.defaultThresholdKg.toString();
+      _setThresholds(mode.defaultThresholdKg);
+      _speedController.text = '1.00';
 
       _setsController.text = '1';
       _repsController.text = '1';
@@ -512,6 +536,59 @@ class _PlayMotionListScreenState
           configurations: configs,
         ),
       ),
+    );
+  }
+
+  Widget _buildThresholdGrid() {
+    const motors = ['M1', 'M2', 'M3'];
+    Widget field(int index, String label) => Expanded(
+          child: TextField(
+            controller: _thresholdControllers[index],
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: _fieldDecoration(label: label, suffixText: 'kg'),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Force thresholds',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Minimum force for ${mode.label.toLowerCase()} mode, per motor and direction.',
+          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+        ),
+        const SizedBox(height: 12),
+        for (var m = 0; m < 3; m++) ...[
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  motors[m],
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              field(m * 2, 'Forward'),
+              const SizedBox(width: 10),
+              field(m * 2 + 1, 'Backward'),
+            ],
+          ),
+          if (m < 2) const SizedBox(height: 10),
+        ],
+      ],
     );
   }
 
@@ -1221,35 +1298,25 @@ class _PlayMotionListScreenState
 
           if (mode.needsThreshold) ...[
             const SizedBox(height: 20),
-
-            TextField(
-              controller:
-                  _thresholdController,
-              keyboardType:
-                  const TextInputType
-                      .numberWithOptions(
-                decimal: true,
-              ),
-              decoration:
-                  _fieldDecoration(
-                label:
-                    'Force Threshold',
-                icon: Icons.speed_outlined,
-                suffixText: 'kg',
-              ),
-            ),
-
-            const SizedBox(height: 7),
-
-            Text(
-              'Minimum force required for ${mode.label.toLowerCase()} mode.',
-              style: TextStyle(
-                fontSize: 12,
-                color:
-                    Colors.grey.shade600,
-              ),
-            ),
+            _buildThresholdGrid(),
           ],
+
+          const SizedBox(height: 16),
+
+          TextField(
+            controller: _speedController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: _fieldDecoration(
+              label: 'Speed factor (0.5 – 2.0)',
+              icon: Icons.speed_rounded,
+              suffixText: 'x',
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '1.00 is normal speed. Lower is slower, higher is faster.',
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+          ),
 
           const SizedBox(height: 22),
 

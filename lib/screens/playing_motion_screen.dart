@@ -326,6 +326,8 @@ class _PlayingMotionScreenState
         mode: config.mode,
         thresholdKg:
             config.thresholdKg,
+        directionalThresholds: config.directionalThresholds,
+        speedFactor: config.speedFactor,
         sets: config.sets,
         reps: config.reps,
         restSeconds:
