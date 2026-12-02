@@ -15,51 +15,70 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
+class _Slide {
+  final String image;
+  final Alignment focus;
+  final String title;
+  final String caption;
+  final IconData icon;
+
+  const _Slide(this.image, this.focus, this.title, this.caption, this.icon);
+}
+
 class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
   late final AnimationController _intro = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1300),
+    duration: const Duration(milliseconds: 1400),
   )..forward();
 
-  late final AnimationController _float = AnimationController(
+  /// Slow zoom on the photo, restarted for every slide.
+  late final AnimationController _zoom = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 7),
+    duration: const Duration(seconds: 6),
+  )..forward();
+
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1800),
   )..repeat();
 
   Timer? _cycle;
-  int _product = 0;
+  int _index = 0;
 
-  static const _products = [
-    _Product(
-      name: 'Therabot Standard',
-      tag: 'STANDARD',
-      audience: 'For Homes & Rehab Centers',
-      image: 'assets/therabot-product.png',
-      perks: ['Compact', 'Cost-effective', 'Essential therapy'],
-    ),
-    _Product(
-      name: 'Therabot Pro',
-      tag: 'PRO',
-      audience: 'For Hospitals & Clinics',
-      image: 'assets/therabot-pro.png',
-      perks: ['Clinical use', 'Advanced setup', 'Professional therapy'],
-    ),
+  static const _slides = [
+    _Slide('assets/therabot-pro.png', Alignment(-0.35, 0), 'Therabot Pro',
+        'For hospitals & clinics', Icons.local_hospital_outlined),
+    _Slide('assets/therabot_standard.jpg', Alignment(0.45, 0), 'Guided therapy',
+        'Patient-friendly upper-limb rehab', Icons.accessibility_new_rounded),
+    _Slide('assets/therabot-product.png', Alignment(0, 0), 'Therabot Standard',
+        'For homes & rehab centers', Icons.home_outlined),
   ];
 
   @override
   void initState() {
     super.initState();
-    _cycle = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (mounted) setState(() => _product = (_product + 1) % _products.length);
+    _cycle = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted) return;
+      setState(() => _index = (_index + 1) % _slides.length);
+      _zoom.forward(from: 0);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    for (final s in _slides) {
+      precacheImage(AssetImage(s.image), context);
+    }
   }
 
   @override
   void dispose() {
     _cycle?.cancel();
     _intro.dispose();
-    _float.dispose();
+    _zoom.dispose();
+    _pulse.dispose();
     super.dispose();
   }
 
@@ -74,324 +93,450 @@ class _SplashScreenState extends State<SplashScreen>
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Stack(
+  // ---------------------------------------------------------------------------
+  // Photo slideshow
+  // ---------------------------------------------------------------------------
+
+  Widget _photo() {
+    final slide = _slides[_index];
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 900),
+      child: AnimatedBuilder(
+        key: ValueKey(_index),
+        animation: _zoom,
+        builder: (context, child) => Transform.scale(
+          scale: 1.0 + 0.07 * Curves.easeOut.transform(_zoom.value),
+          alignment: slide.focus,
+          child: child,
+        ),
+        child: Image.asset(
+          slide.image,
+          fit: BoxFit.cover,
+          alignment: slide.focus,
+          width: double.infinity,
+          height: double.infinity,
+        ),
+      ),
+    );
+  }
+
+  Widget _logoPill() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.92),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppShadows.card,
+      ),
+      child: Image.asset('assets/anthera_logo.png', height: 30),
+    );
+  }
+
+  Widget _liveChip() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.92),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        boxShadow: AppShadows.card,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Positioned.fill(
+          SizedBox(
+            width: 14,
+            height: 14,
             child: AnimatedBuilder(
-              animation: _float,
-              builder: (context, _) => CustomPaint(
-                painter: _LightBackdropPainter(_float.value),
-              ),
+              animation: _pulse,
+              builder: (context, _) => CustomPaint(painter: _PulsePainter(_pulse.value)),
             ),
           ),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final wide = constraints.maxWidth >= 820;
-                final intro = _IntroText(
-                  step: _step,
-                  onStart: _openLogin,
-                  centered: !wide,
-                );
-                final showcase = _Reveal(
-                  animation: _step(0.2, 0.8),
-                  offset: 40,
-                  child: _ProductShowcase(
-                    products: _products,
-                    index: _product,
-                    float: _float,
-                    onSelect: (i) => setState(() => _product = i),
-                  ),
-                );
-
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: wide ? 1100 : 560),
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(22, 16, 22, wide ? 24 : 28),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _Reveal(
-                                animation: _step(0.0, 0.4),
-                                child: Align(
-                                  alignment: wide ? Alignment.centerLeft : Alignment.center,
-                                  child: Container(
-                                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                   decoration: BoxDecoration(
-                                     color: Colors.white,
-                                     borderRadius: BorderRadius.circular(18),
-                                     border: Border.all(color: AppColors.border),
-                                     boxShadow: AppShadows.card,
-                                   ),
-                                   child: Image.asset(
-                                    'assets/anthera_logo.png',
-                                    height: wide ? 52 : 46,
-                                    errorBuilder: (_, __, ___) => const Text(
-                                      'ANTHERA DYNAMICS',
-                                      style: TextStyle(
-                                        color: AppColors.navy,
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 1,
-                                      ),
-                                    ),
-                                  ),
-                                  ),
-                                ),
-                              ),
-                              SizedBox(height: wide ? 30 : 18),
-                              if (wide)
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Expanded(flex: 5, child: intro),
-                                    const SizedBox(width: 40),
-                                    Expanded(flex: 6, child: showcase),
-                                  ],
-                                )
-                              else ...[
-                                showcase,
-                                const SizedBox(height: 26),
-                                intro,
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
+          const SizedBox(width: 8),
+          const Text(
+            'Bluetooth robot control',
+            style: TextStyle(
+              color: AppColors.ink,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
       ),
     );
   }
-}
 
-// ======================================================
-// DATA
-// ======================================================
-
-class _Product {
-  final String name;
-  final String tag;
-  final String audience;
-  final String image;
-  final List<String> perks;
-
-  const _Product({
-    required this.name,
-    required this.tag,
-    required this.audience,
-    required this.image,
-    required this.perks,
-  });
-}
-
-// ======================================================
-// PIECES
-// ======================================================
-
-class _Reveal extends StatelessWidget {
-  final Animation<double> animation;
-  final Widget child;
-  final double offset;
-
-  const _Reveal({required this.animation, required this.child, this.offset = 24});
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: animation,
-      child: child,
-      builder: (context, child) => Opacity(
-        opacity: animation.value.clamp(0.0, 1.0),
-        child: Transform.translate(
-          offset: Offset(0, (1 - animation.value) * offset),
-          child: child,
+  /// White glass caption describing the current photo.
+  Widget _caption() {
+    final slide = _slides[_index];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.94),
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        boxShadow: AppShadows.raised,
+      ),
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 400),
+        child: Row(
+          key: ValueKey(_index),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                gradient: AppColors.buttonGradient,
+                borderRadius: BorderRadius.circular(AppRadii.sm + 2),
+              ),
+              child: Icon(slide.icon, color: Colors.white, size: 21),
+            ),
+            const SizedBox(width: 11),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  slide.title,
+                  style: const TextStyle(
+                    color: AppColors.ink,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  slide.caption,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
-}
 
-class _IntroText extends StatelessWidget {
-  final Animation<double> Function(double, double) step;
-  final VoidCallback onStart;
-  final bool centered;
+  Widget _dots() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < _slides.length; i++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            margin: const EdgeInsets.only(right: 6),
+            width: i == _index ? 26 : 8,
+            height: 8,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(4),
+              gradient: i == _index ? AppColors.buttonGradient : null,
+              color: i == _index ? null : AppColors.border,
+            ),
+          ),
+      ],
+    );
+  }
 
-  const _IntroText({
-    required this.step,
-    required this.onStart,
-    required this.centered,
-  });
+  // ---------------------------------------------------------------------------
+  // Text block
+  // ---------------------------------------------------------------------------
 
-  @override
-  Widget build(BuildContext context) {
-    final align = centered ? TextAlign.center : TextAlign.left;
-    final cross = centered ? CrossAxisAlignment.center : CrossAxisAlignment.start;
-
+  Widget _content({required bool wide}) {
     return Column(
-      crossAxisAlignment: cross,
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _Reveal(
-          animation: step(0.1, 0.55),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.mintSoft,
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              border: Border.all(color: AppColors.mint.withOpacity(0.25)),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
+          animation: _step(0.25, 0.6),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.mintSoft,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.favorite_rounded, size: 13, color: AppColors.mint),
+                    SizedBox(width: 6),
+                    Text(
+                      'BloomRehab therapist app',
+                      style: TextStyle(
+                        color: Color(0xFF0F766E),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              _dots(),
+            ],
+          ),
+        ),
+        SizedBox(height: wide ? 22 : 16),
+        _Reveal(
+          animation: _step(0.35, 0.75),
+          child: Text.rich(
+            TextSpan(
               children: [
-                Icon(Icons.favorite_rounded, size: 14, color: AppColors.mint),
-                SizedBox(width: 6),
-                Text(
-                  'BloomRehab therapist app',
-                  style: TextStyle(
-                    color: Color(0xFF0F7F74),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                const TextSpan(text: 'Robotic rehab,\n'),
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.baseline,
+                  baseline: TextBaseline.alphabetic,
+                  child: ShaderMask(
+                    shaderCallback: (r) => const LinearGradient(
+                      colors: [AppColors.primary, AppColors.sky, AppColors.mint],
+                    ).createShader(r),
+                    child: Text(
+                      'made simple.',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: wide ? 48 : 34,
+                        height: 1.08,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: wide ? -1.6 : -1.1,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        _Reveal(
-          animation: step(0.15, 0.6),
-          child: Column(
-            crossAxisAlignment: cross,
-            children: [
-              Text(
-                'Robotic Rehabilitation',
-                textAlign: align,
-                style: const TextStyle(
-                  color: AppColors.ink,
-                  fontSize: 32,
-                  height: 1.1,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -1,
-                ),
-              ),
-              ShaderMask(
-                shaderCallback: (rect) => const LinearGradient(
-                  colors: [AppColors.primary, AppColors.mint],
-                ).createShader(rect),
-                child: Text(
-                  'for every clinic & home',
-                  textAlign: align,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 32,
-                    height: 1.2,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -1,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Record, replay and measure patient motion with your Therabot, all in one calm, simple workspace.',
-                textAlign: align,
-                style: const TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 15.5,
-                  height: 1.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-        _Reveal(
-          animation: step(0.35, 0.8),
-          child: Wrap(
-            alignment: centered ? WrapAlignment.center : WrapAlignment.start,
-            spacing: 8,
-            runSpacing: 8,
-            children: const [
-              _FeatureChip(icon: Icons.bluetooth_connected_rounded, label: 'Wireless control'),
-              _FeatureChip(icon: Icons.fiber_manual_record_rounded, label: 'Record & replay'),
-              _FeatureChip(icon: Icons.query_stats_rounded, label: 'Strength tests'),
-              _FeatureChip(icon: Icons.route_rounded, label: 'Trajectories'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 28),
-        _Reveal(
-          animation: step(0.5, 1.0),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: _GetStartedButton(onTap: onStart),
-          ),
-        ),
-        const SizedBox(height: 14),
-        _Reveal(
-          animation: step(0.6, 1.0),
-          child: const Text(
-            'Therapy  •  Recovery  •  Independence',
             style: TextStyle(
-              color: AppColors.faint,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.6,
+              color: AppColors.ink,
+              fontSize: wide ? 48 : 34,
+              height: 1.08,
+              fontWeight: FontWeight.w800,
+              letterSpacing: wide ? -1.6 : -1.1,
             ),
           ),
+        ),
+        const SizedBox(height: 12),
+        _Reveal(
+          animation: _step(0.45, 0.85),
+          child: Text(
+            'Record, replay and measure patient motion with your Therabot. '
+            'One calm workspace for every session.',
+            style: TextStyle(
+              color: AppColors.muted,
+              fontSize: wide ? 16.5 : 14.5,
+              height: 1.5,
+            ),
+          ),
+        ),
+        SizedBox(height: wide ? 26 : 20),
+        _Reveal(
+          animation: _step(0.55, 0.95),
+          child: const Row(
+            children: [
+              Expanded(child: _Stat(icon: Icons.radio_button_checked_rounded, label: 'Record\n& replay')),
+              SizedBox(width: 10),
+              Expanded(child: _Stat(icon: Icons.timeline_rounded, label: '3D\ntrajectories')),
+              SizedBox(width: 10),
+              Expanded(child: _Stat(icon: Icons.fitness_center_rounded, label: 'Strength\ntests')),
+            ],
+          ),
+        ),
+        SizedBox(height: wide ? 30 : 22),
+        _Reveal(
+          animation: _step(0.65, 1.0),
+          child: _GetStartedButton(onTap: _openLogin),
         ),
       ],
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 820;
+          if (wide) return _buildWide();
+          return _buildPhone(constraints);
+        },
+      ),
+    );
+  }
+
+  Widget _buildPhone(BoxConstraints c) {
+    final photoH = math.max(300.0, c.maxHeight * 0.5);
+    return SingleChildScrollView(
+      physics: const ClampingScrollPhysics(),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: c.maxHeight),
+        child: Column(
+          children: [
+            SizedBox(
+              height: photoH,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRect(child: _photo()),
+                  // Soft light veil so the photo blends into the white sheet.
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x66FFFFFF), Color(0x00FFFFFF), Color(0x14000000)],
+                        stops: [0, 0.35, 1],
+                      ),
+                    ),
+                  ),
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+                      child: FadeTransition(
+                        opacity: _step(0, 0.4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [_logoPill(), const Spacer(), _liveChip()],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 18,
+                    bottom: 50,
+                    child: FadeTransition(opacity: _step(0.2, 0.6), child: _caption()),
+                  ),
+                ],
+              ),
+            ),
+            Transform.translate(
+              offset: const Offset(0, -30),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(22, 26, 22, 12),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: _content(wide: false),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWide() {
+    return Container(
+      color: const Color(0xFFF7FBFF),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 11,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadii.xl + 4),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _photo(),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x55FFFFFF), Color(0x00FFFFFF), Color(0x1A000000)],
+                            stops: [0, 0.3, 1],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 22,
+                        top: 22,
+                        right: 22,
+                        child: Row(
+                          children: [_logoPill(), const Spacer(), _liveChip()],
+                        ),
+                      ),
+                      Positioned(left: 22, bottom: 22, child: _caption()),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 9,
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 44, vertical: 24),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: _content(wide: true),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _FeatureChip extends StatelessWidget {
+class _Reveal extends StatelessWidget {
+  final Animation<double> animation;
+  final Widget child;
+
+  const _Reveal({required this.animation, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(animation),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
   final IconData icon;
   final String label;
 
-  const _FeatureChip({required this.icon, required this.label});
+  const _Stat({required this.icon, required this.label});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 7, 12, 7),
+      padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
+        color: const Color(0xFFF5F9FE),
+        borderRadius: BorderRadius.circular(AppRadii.md),
         border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.card,
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 24,
-            height: 24,
-            decoration: const BoxDecoration(
-              color: AppColors.primarySoft,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, size: 14, color: AppColors.primary),
-          ),
-          const SizedBox(width: 7),
+          Icon(icon, size: 20, color: AppColors.primary),
+          const SizedBox(height: 8),
           Text(
             label,
             style: const TextStyle(
               color: AppColors.inkSoft,
-              fontSize: 12.5,
+              fontSize: 12,
+              height: 1.25,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -401,225 +546,24 @@ class _FeatureChip extends StatelessWidget {
   }
 }
 
-class _ProductShowcase extends StatelessWidget {
-  final List<_Product> products;
-  final int index;
-  final Animation<double> float;
-  final ValueChanged<int> onSelect;
+class _PulsePainter extends CustomPainter {
+  final double t;
 
-  const _ProductShowcase({
-    required this.products,
-    required this.index,
-    required this.float,
-    required this.onSelect,
-  });
+  const _PulsePainter(this.t);
 
   @override
-  Widget build(BuildContext context) {
-    final p = products[index];
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.12),
-            blurRadius: 50,
-            offset: const Offset(0, 24),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          // Segmented product toggle
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-            ),
-            child: Row(
-              children: [
-                for (var i = 0; i < products.length; i++)
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => onSelect(i),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 250),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: i == index ? Colors.white : Colors.transparent,
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                          boxShadow: i == index ? AppShadows.card : null,
-                        ),
-                        child: Text(
-                          products[i].name,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: i == index ? AppColors.primary : AppColors.muted,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          // Product image
-          AspectRatio(
-            aspectRatio: 1.45,
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                gradient: const RadialGradient(
-                  center: Alignment(0, 0.2),
-                  radius: 0.9,
-                  colors: [Colors.white, Color(0xFFEAF3FE)],
-                ),
-              ),
-              child: AnimatedBuilder(
-                animation: float,
-                builder: (context, child) => Transform.translate(
-                  offset: Offset(0, math.sin(float.value * 2 * math.pi) * 6),
-                  child: child,
-                ),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 600),
-                  switchInCurve: Curves.easeOutCubic,
-                  transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: anim,
-                    child: ScaleTransition(
-                      scale: Tween(begin: 0.94, end: 1.0).animate(anim),
-                      child: child,
-                    ),
-                  ),
-                  child: Padding(
-                    key: ValueKey(p.image),
-                    padding: const EdgeInsets.all(8),
-                    child: Image.asset(
-                      p.image,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                      errorBuilder: (_, __, ___) => const Icon(
-                        Icons.precision_manufacturing_outlined,
-                        size: 64,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          // Caption
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            layoutBuilder: (current, previous) => current ?? const SizedBox(),
-            child: Padding(
-              key: ValueKey(p.name),
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              p.name,
-                              style: const TextStyle(
-                                color: AppColors.ink,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.3,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              p.audience,
-                              style: const TextStyle(color: AppColors.muted, fontSize: 13),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          gradient: AppColors.buttonGradient,
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                        ),
-                        child: Text(
-                          p.tag,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      for (final perk in p.perks)
-                        Expanded(
-                          child: Row(
-                            children: [
-                              const Icon(Icons.check_circle_rounded, size: 16, color: AppColors.mint),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  perk,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.inkSoft,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // Dots
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < products.length; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: i == index ? 22 : 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: i == index ? AppColors.primary : AppColors.border,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 4),
-        ],
-      ),
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    canvas.drawCircle(
+      c,
+      3 + 4 * t,
+      Paint()..color = AppColors.success.withOpacity(0.35 * (1 - t)),
     );
+    canvas.drawCircle(c, 3.5, Paint()..color = AppColors.success);
   }
+
+  @override
+  bool shouldRepaint(_PulsePainter old) => old.t != t;
 }
 
 class _GetStartedButton extends StatelessWidget {
@@ -681,60 +625,3 @@ class _GetStartedButton extends StatelessWidget {
   }
 }
 
-class _LightBackdropPainter extends CustomPainter {
-  final double t;
-
-  const _LightBackdropPainter(this.t);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFF7FBFF), Colors.white, Color(0xFFEFF6FF)],
-        ).createShader(rect),
-    );
-
-    final a = t * 2 * math.pi;
-    void blob(Offset c, double r, Color color, double opacity) {
-      canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [color.withOpacity(opacity), color.withOpacity(0)],
-          ).createShader(Rect.fromCircle(center: c, radius: r)),
-      );
-    }
-
-    blob(Offset(size.width * (0.9 + 0.04 * math.sin(a)), size.height * 0.08),
-        size.width * 0.55, AppColors.sky, 0.22);
-    blob(Offset(size.width * (0.05 + 0.04 * math.cos(a)), size.height * 0.5),
-        size.width * 0.5, AppColors.mint, 0.10);
-    blob(Offset(size.width * 0.7, size.height * (1.02 + 0.02 * math.sin(a))),
-        size.width * 0.6, AppColors.primaryBright, 0.14);
-
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..color = AppColors.primary.withOpacity(0.06);
-    for (var i = 0; i < 4; i++) {
-      final path = Path()
-        ..moveTo(-40, size.height * (0.86 + i * 0.035))
-        ..quadraticBezierTo(
-          size.width * 0.5,
-          size.height * (0.68 + i * 0.035 + 0.015 * math.sin(a + i)),
-          size.width + 40,
-          size.height * (0.8 + i * 0.035),
-        );
-      canvas.drawPath(path, arc);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LightBackdropPainter oldDelegate) => oldDelegate.t != t;
-}

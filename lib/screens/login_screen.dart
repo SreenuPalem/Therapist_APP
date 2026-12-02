@@ -23,7 +23,6 @@ class _LoginScreenState extends State<LoginScreen> {
   String? error;
 
   static const Color primaryBlue = AppColors.primary;
-  static const Color darkBlue = AppColors.navy;
 
   @override
   void dispose() {
@@ -131,197 +130,221 @@ class _LoginScreenState extends State<LoginScreen> {
     final selected = selectedSystem == system;
 
     return GestureDetector(
-        onTap: () {
-          setState(() {
-            selectedSystem = system;
-            error = null;
-          });
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primarySoft : Colors.white,
-            borderRadius: BorderRadius.circular(AppRadii.lg),
-            border: Border.all(
-              color: selected ? AppColors.primary : AppColors.border,
-              width: selected ? 1.8 : 1.2,
-            ),
-            boxShadow: selected ? AppShadows.raised : AppShadows.card,
+      onTap: () {
+        setState(() {
+          selectedSystem = system;
+          error = null;
+        });
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primarySoft : Colors.white,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+            width: selected ? 2 : 1.2,
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: Colors.white,
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: AppColors.primary.withOpacity(0.18),
+                    blurRadius: 22,
+                    offset: const Offset(0, 10),
+                  ),
+                ]
+              : AppShadows.card,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadii.md),
-                  border: Border.all(color: AppColors.divider),
-                ),
-                padding: const EdgeInsets.all(3),
-                child: Image.asset(
-                  image,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Icon(
-                    Icons.precision_manufacturing_outlined,
-                    color: primaryBlue,
+                  child: AspectRatio(
+                    aspectRatio: 1.3,
+                    child: Image.asset(
+                      image,
+                      fit: BoxFit.cover,
+                      alignment: pro ? const Alignment(-0.3, -0.1) : Alignment.center,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      pro ? 'Therabot Pro' : 'Therabot Standard',
-                      maxLines: 2,
-                      style: TextStyle(
-                        color: selected ? AppColors.primary : AppColors.ink,
-                        fontSize: 13.5,
-                        height: 1.15,
-                        fontWeight: FontWeight.w800,
-                      ),
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.94),
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    child: Text(
+                      pro ? 'PRO' : 'STANDARD',
                       style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                        height: 1.2,
+                        color: AppColors.primary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: Icon(
-                  selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                  key: ValueKey(selected),
-                  color: selected ? AppColors.primary : AppColors.faint,
-                  size: 20,
+                Positioned(
+                  right: 8,
+                  top: 8,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected ? AppColors.primary : Colors.white,
+                      border: Border.all(
+                        color: selected ? Colors.white : AppColors.border,
+                        width: 2,
+                      ),
+                    ),
+                    child: selected
+                        ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+                        : null,
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
-    );
-  }
-
-  Widget _brandPanel({required bool wide}) {
-    final image = selectedSystem == 'Therabot Pro'
-        ? 'assets/therabot-pro.png'
-        : 'assets/therabot-product.png';
-    return Container(
-      decoration: BoxDecoration(
-        gradient: AppColors.heroLight,
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: const Color(0xFFD9E8FB)),
-      ),
-      padding: EdgeInsets.all(wide ? 32 : 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: AppShadows.card,
+              ],
             ),
-            child: Image.asset('assets/anthera_logo.png', height: 38),
-          ),
-          const SizedBox(height: 28),
-          const Text(
-            'Welcome back',
-            style: TextStyle(
-              color: AppColors.ink,
-              fontSize: 34,
-              height: 1.05,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1.2,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Sign in to your rehabilitation workspace and pick up where you left off.',
-            style: TextStyle(color: AppColors.muted, fontSize: 15, height: 1.45),
-          ),
-          const SizedBox(height: 28),
-          AspectRatio(
-            aspectRatio: 1.5,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withOpacity(0.12),
-                    blurRadius: 40,
-                    offset: const Offset(0, 18),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    pro ? 'Therabot Pro' : 'Therabot Standard',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
                   ),
                 ],
               ),
-              padding: const EdgeInsets.all(10),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 400),
-                child: Image.asset(image, key: ValueKey(image), fit: BoxFit.contain),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _photoPanel() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadii.xl + 4),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            'assets/therabot_standard.jpg',
+            fit: BoxFit.cover,
+            alignment: const Alignment(0.45, 0),
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x55FFFFFF), Color(0x00FFFFFF), Color(0x22000000)],
+                stops: [0, 0.3, 1],
               ),
             ),
           ),
-          const SizedBox(height: 22),
-          const Wrap(
-            spacing: 16,
-            runSpacing: 10,
-            children: [
-              _TrustBadge(icon: Icons.verified_user_outlined, label: 'Secure local data'),
-              _TrustBadge(icon: Icons.bluetooth_connected_rounded, label: 'Bluetooth control'),
-              _TrustBadge(icon: Icons.health_and_safety_outlined, label: 'Clinical grade'),
-            ],
+          Positioned(left: 22, top: 22, child: _logoPill()),
+          Positioned(
+            left: 22,
+            right: 22,
+            bottom: 22,
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.94),
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                boxShadow: AppShadows.raised,
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Better movement, every session.',
+                    style: TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Guide, record and measure therapy with your Therabot.',
+                    style: TextStyle(color: AppColors.muted, fontSize: 13.5, height: 1.4),
+                  ),
+                  SizedBox(height: 14),
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 8,
+                    children: [
+                      _TrustBadge(icon: Icons.verified_user_outlined, label: 'Secure sign-in'),
+                      _TrustBadge(icon: Icons.bluetooth_rounded, label: 'Wireless control'),
+                      _TrustBadge(icon: Icons.insights_rounded, label: 'Progress tracking'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _logoPill() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.94),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppShadows.card,
+      ),
+      child: Image.asset('assets/anthera_logo.png', height: 30),
     );
   }
 
   Widget _formCard() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.08),
-            blurRadius: 40,
-            offset: const Offset(0, 18),
-          ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Sign in',
+            'Welcome back',
             style: TextStyle(
               color: AppColors.ink,
-              fontSize: 22,
+              fontSize: 28,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.4,
             ),
           ),
           const SizedBox(height: 4),
           const Text(
-            'Choose your Therabot, then enter your details.',
-            style: TextStyle(color: AppColors.muted, fontSize: 13.5),
+            'Choose your Therabot, then sign in to continue.',
+            style: TextStyle(color: AppColors.muted, fontSize: 14.5),
           ),
           const SizedBox(height: 18),
           LayoutBuilder(
@@ -340,11 +363,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 system: 'Therabot Pro',
                 pro: true,
               );
-              if (c.maxWidth < 440) {
-                return Column(
-                  children: [standard, const SizedBox(height: 10), pro],
-                );
-              }
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -475,91 +493,96 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Colors.white, AppColors.background, Color(0xFFEAF3FE)],
-          ),
-        ),
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 820;
-              if (wide) {
-                return Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(28),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1100),
-                      child: IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(child: _brandPanel(wide: true)),
-                            const SizedBox(width: 28),
-                            Expanded(
-                              child: Center(child: _formCard()),
+      backgroundColor: Colors.white,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 820;
+          if (wide) {
+            return Container(
+              color: const Color(0xFFF7FBFF),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(flex: 10, child: _photoPanel()),
+                      Expanded(
+                        flex: 9,
+                        child: Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.symmetric(horizontal: 44, vertical: 24),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 460),
+                              child: _formCard(),
                             ),
-                          ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+          return SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 250,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        'assets/therabot_standard.jpg',
+                        fit: BoxFit.cover,
+                        alignment: const Alignment(0.5, -0.2),
+                      ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x66FFFFFF), Color(0x00FFFFFF)],
+                            stops: [0, 0.45],
+                          ),
+                        ),
+                      ),
+                      SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+                          child: Align(alignment: Alignment.topLeft, child: _logoPill()),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Transform.translate(
+                  offset: const Offset(0, -30),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(20, 26, 20, 16),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+                    ),
+                    child: SafeArea(
+                      top: false,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: _formCard(),
                         ),
                       ),
                     ),
                   ),
-                );
-              }
-              return SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: Image.asset('assets/anthera_logo.png', height: 34),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-                        const Text(
-                          'Welcome back',
-                          style: TextStyle(
-                            color: AppColors.ink,
-                            fontSize: 30,
-                            height: 1.05,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -1,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Sign in to your rehabilitation workspace',
-                          style: TextStyle(color: AppColors.muted, fontSize: 15),
-                        ),
-                        const SizedBox(height: 22),
-                        _formCard(),
-                      ],
-                    ),
-                  ),
                 ),
-              );
-            },
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
