@@ -6,6 +6,7 @@ import '../services/motion_storage.dart';
 import '../widgets/device_status_bar.dart';
 import 'play_motion_configure_screen.dart';
 import 'record_screen.dart';
+import '../theme/app_theme.dart';
 
 class PlayMotionListScreen extends StatefulWidget {
   const PlayMotionListScreen({super.key});
@@ -17,7 +18,7 @@ class PlayMotionListScreen extends StatefulWidget {
 
 class _PlayMotionListScreenState
     extends State<PlayMotionListScreen> {
-  final Color primaryColor = const Color(0xFF3159B8);
+  final Color primaryColor = AppColors.primary;
 
   final TextEditingController _searchController =
       TextEditingController();
@@ -563,7 +564,7 @@ class _PlayMotionListScreenState
           style: const TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.w800,
-            color: Color(0xFF1F2937),
+            color: AppColors.ink,
           ),
         ),
         const SizedBox(height: 5),
@@ -662,9 +663,7 @@ class _PlayMotionListScreenState
                           color:
                               selectedMotions.isEmpty
                                   ? Colors.grey.shade600
-                                  : const Color(
-                                      0xFF1F2937,
-                                    ),
+                                  : AppColors.ink,
                         ),
                       ),
                       if (selectedMotions.isNotEmpty) ...[
@@ -1100,9 +1099,7 @@ class _PlayMotionListScreenState
                   color:
                       selected
                           ? primaryColor
-                          : const Color(
-                              0xFF374151,
-                            ),
+                          : AppColors.inkSoft,
                 ),
               ),
             ],
@@ -1569,11 +1566,11 @@ class _PlayMotionListScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor:
-          const Color(0xFFF6F7FB),
+          AppColors.background,
 
       appBar: AppBar(
         backgroundColor:
-            const Color(0xFFF6F7FB),
+            AppColors.background,
         surfaceTintColor:
             Colors.transparent,
         elevation: 0,
@@ -1581,7 +1578,7 @@ class _PlayMotionListScreenState
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back,
-            color: Color(0xFF1F2937),
+            color: AppColors.ink,
           ),
           onPressed: () {
             Navigator.of(context).pop();
@@ -1595,7 +1592,7 @@ class _PlayMotionListScreenState
             Text(
               'Play Motion',
               style: TextStyle(
-                color: Color(0xFF1F2937),
+                color: AppColors.ink,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -1603,7 +1600,7 @@ class _PlayMotionListScreenState
               'Select, configure and play your motions',
               style: TextStyle(
                 fontSize: 11,
-                color: Color(0xFF6B7280),
+                color: AppColors.muted,
                 fontWeight:
                     FontWeight.normal,
               ),

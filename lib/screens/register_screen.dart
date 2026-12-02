@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../services/therapist_storage.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -158,7 +160,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   onPressed: toggle,
                 ),
-          border: const OutlineInputBorder(),
         ),
       ),
     );
@@ -174,15 +175,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const Text(
-            'Register as a Therapist',
-            style: TextStyle(
-              color: Colors.grey,
-              fontSize: 14,
-            ),
+          const BrandHero(
+            eyebrow: 'Anthera Dynamics',
+            title: 'Register as a Therapist',
+            subtitle: 'Create your account to manage patients and Therabot sessions.',
+            icon: Icons.medical_services_outlined,
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 24),
 
           _field(
             nameCtrl,
@@ -247,7 +247,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
               prefixIcon: Icon(
                 Icons.medical_information_outlined,
               ),
-              border: OutlineInputBorder(),
             ),
             items: const [
               DropdownMenuItem(
@@ -277,7 +276,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           const SizedBox(height: 24),
 
           SizedBox(
-            height: 50,
+            height: 54,
             child: ElevatedButton(
               onPressed: loading ? null : _register,
               child: loading
@@ -308,7 +307,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 child: const Text(
                   'Login',
                   style: TextStyle(
-                    color: Color(0xFF3D5CFF),
+                    color: AppColors.primary,
                     fontWeight: FontWeight.bold,
                   ),
                 ),

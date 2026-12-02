@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../services/patient_store.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class AddPatientScreen extends StatefulWidget {
   const AddPatientScreen({super.key});
@@ -56,26 +58,26 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
       labelText: label,
       prefixIcon: Icon(
         icon,
-        color: const Color(0xFF3159B8),
+        color: AppColors.primary,
       ),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AppColors.surfaceMuted,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(
-          color: Colors.grey.shade300,
+        borderSide: const BorderSide(
+          color: AppColors.border,
         ),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(
-          color: Colors.grey.shade300,
+        borderSide: const BorderSide(
+          color: AppColors.border,
         ),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: const BorderSide(
-          color: Color(0xFF3159B8),
+          color: AppColors.primary,
           width: 1.5,
         ),
       ),
@@ -85,22 +87,22 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7FB),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFF6F7FB),
+        backgroundColor: AppColors.background,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back,
-            color: Color(0xFF1F2937),
+            color: AppColors.ink,
           ),
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
           'Add Patient',
           style: TextStyle(
-            color: Color(0xFF1F2937),
+            color: AppColors.ink,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -114,24 +116,17 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Patient Information',
-                  style: TextStyle(
-                    fontSize: 25,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF1F2937),
-                  ),
+                const BrandHero(
+                  eyebrow: 'New Patient',
+                  title: 'Patient Information',
+                  subtitle: 'Enter the patient details below.',
+                  icon: Icons.person_add_alt_1_rounded,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'Enter the patient details below.',
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 22),
 
+                AppCard(
+                  child: Column(
+                    children: [
                 TextFormField(
                   controller: _nameController,
                   textCapitalization: TextCapitalization.words,
@@ -214,7 +209,11 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 36),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 28),
 
                 SizedBox(
                   width: double.infinity,
@@ -231,7 +230,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF3159B8),
+                      backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(

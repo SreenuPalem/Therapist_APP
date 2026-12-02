@@ -357,8 +357,7 @@ class _PlayMotionConfigureScreenState
                         child: TextField(
                           controller: thresholdCtrls[i],
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(labelText: labels[i],
-                            border: const OutlineInputBorder(), isDense: true),
+                          decoration: InputDecoration(labelText: labels[i], isDense: true),
                         ),
                       );
                     }),
@@ -370,7 +369,6 @@ class _PlayMotionConfigureScreenState
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(
                     labelText: 'Global speed factor (0.5–2.0; 1.0 = normal)',
-                    border: OutlineInputBorder(),
                   ),
                 ),
 
@@ -397,8 +395,6 @@ class _PlayMotionConfigureScreenState
                         decoration:
                             const InputDecoration(
                           labelText: 'Sets',
-                          border:
-                              OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -417,8 +413,6 @@ class _PlayMotionConfigureScreenState
                             const InputDecoration(
                           labelText:
                               'Reps/Set',
-                          border:
-                              OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -437,8 +431,6 @@ class _PlayMotionConfigureScreenState
                             const InputDecoration(
                           labelText:
                               'Rest (s)',
-                          border:
-                              OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -742,8 +734,6 @@ class _PlaybackSummaryScreenState
                             decoration:
                                 const InputDecoration(
                               suffixText: 's',
-                              border:
-                                  OutlineInputBorder(),
                               isDense: true,
                             ),
                           ),

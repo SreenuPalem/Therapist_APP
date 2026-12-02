@@ -14,6 +14,7 @@ import 'free_mode_screen.dart';
 import 'bluetooth_screen.dart';
 
 import 'package:permission_handler/permission_handler.dart';
+import '../theme/app_theme.dart';
 
 class VoiceAssistantScreen extends StatefulWidget {
 
@@ -970,7 +971,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
       },
       child: Scaffold(
 
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: AppColors.background,
 
       appBar: AppBar(
 

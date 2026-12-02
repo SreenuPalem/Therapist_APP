@@ -10,6 +10,7 @@ import '../models/motion.dart';
 import '../services/ble_link.dart';
 import '../widgets/device_status_bar.dart';
 import 'motion_recorded_screen.dart';
+import '../theme/app_theme.dart';
 
 class RecordScreen extends StatefulWidget {
   const RecordScreen({super.key});
@@ -461,13 +462,22 @@ class _RecordScreenState extends State<RecordScreen> {
                   children: [
                     Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Recording force thresholds (kg)',
-                                style: TextStyle(fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 8),
+                            const Row(
+                              children: [
+                                Icon(Icons.tune_rounded, size: 18, color: AppColors.primary),
+                                SizedBox(width: 8),
+                                Text('Recording force thresholds (kg)',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                        color: AppColors.ink)),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
                             Wrap(
                               spacing: 8, runSpacing: 8,
                               children: List.generate(6, (i) {
@@ -480,7 +490,7 @@ class _RecordScreenState extends State<RecordScreen> {
                                     enabled: !recording && !busy,
                                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                     decoration: InputDecoration(labelText: labels[i],
-                                      isDense: true, border: const OutlineInputBorder()),
+                                      isDense: true),
                                   ),
                                 );
                               }),
@@ -494,7 +504,7 @@ class _RecordScreenState extends State<RecordScreen> {
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                 decoration: const InputDecoration(
                                   labelText: 'Speed factor (0.5–2.0)',
-                                  isDense: true, border: OutlineInputBorder()),
+                                  isDense: true),
                               ),
                             ),
                           ],
@@ -510,17 +520,22 @@ class _RecordScreenState extends State<RecordScreen> {
                       _fmt(elapsed),
                       style:
                           const TextStyle(
-                        fontSize: 40,
+                        fontSize: 48,
                         fontWeight:
-                            FontWeight.bold,
+                            FontWeight.w800,
+                        letterSpacing: -1,
+                        color: AppColors.navy,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
 
-                    Text(
-                      'Duration',
+                    const Text(
+                      'DURATION',
                       style: TextStyle(
-                        color:
-                            Colors.grey.shade600,
+                        color: AppColors.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.6,
                       ),
                     ),
 
@@ -558,6 +573,10 @@ class _RecordScreenState extends State<RecordScreen> {
                       status,
                       textAlign:
                           TextAlign.center,
+                      style: const TextStyle(
+                        color: AppColors.inkSoft,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
 
                     const SizedBox(
@@ -575,17 +594,28 @@ class _RecordScreenState extends State<RecordScreen> {
                               ? _stop
                               : _start),
                       child: Container(
-                        width: 88,
-                        height: 88,
+                        width: 92,
+                        height: 92,
                         decoration:
                             BoxDecoration(
                           shape:
                               BoxShape.circle,
-                          color: recording
-                              ? Colors.redAccent
-                              : const Color(
-                                  0xFF3D5CFF,
-                                ),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: recording
+                                ? const [Color(0xFFFF6B6B), AppColors.danger]
+                                : const [AppColors.primaryBright, AppColors.navy],
+                          ),
+                          border: Border.all(color: Colors.white, width: 5),
+                          boxShadow: [
+                            BoxShadow(
+                              color: (recording ? AppColors.danger : AppColors.primary)
+                                  .withOpacity(0.35),
+                              blurRadius: 24,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
                         ),
                         child: Center(
                           child: busy
@@ -635,7 +665,7 @@ class _WavePainter
   ) {
     final paint = Paint()
       ..color =
-          const Color(0xFF3D5CFF)
+          AppColors.primary
       ..strokeWidth = 3
       ..strokeCap =
           StrokeCap.round;

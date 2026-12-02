@@ -373,7 +373,6 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Initial Threshold',
                       suffixText: 'kg',
-                      border: OutlineInputBorder(),
                     ),
                   ),
                 ),
@@ -388,7 +387,6 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Increment / 100 Steps',
                       suffixText: 'kg',
-                      border: OutlineInputBorder(),
                     ),
                   ),
                 ),

@@ -346,8 +346,6 @@ class _MotionRecordedScreenState
                           Icon(
                         Icons.badge_outlined,
                       ),
-                      border:
-                          OutlineInputBorder(),
                     ),
                   ),
 

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/ble_link.dart';
+import '../theme/app_theme.dart';
 
 /// A trajectory waypoint. Coordinates are in cm, matching the existing
 /// BloomRehab trajectory/BLE interface.
@@ -1656,11 +1657,11 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     final connected = BleLink.instance.isConnected;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         elevation: 0,
         backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF102A5B),
+        foregroundColor: AppColors.navy,
         titleSpacing: 16,
         leading: IconButton(
           tooltip: 'Back',
@@ -1769,7 +1770,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
           CircleAvatar(
             radius: 22,
             backgroundColor:
-                active ? const Color(0xFF1769E0) : const Color(0xFFB7C1CF),
+                active ? AppColors.primary : const Color(0xFFB7C1CF),
             child: Text(
               '$n',
               style: const TextStyle(
@@ -1794,7 +1795,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                   subtitle,
                   style: const TextStyle(
                     fontSize: 10.5,
-                    color: Color(0xFF718096),
+                    color: AppColors.muted,
                   ),
                 ),
               ],
@@ -1935,7 +1936,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: active ? const Color(0xFF1769E0) : const Color(0xFFF0F4F8),
+          color: active ? AppColors.primary : AppColors.background,
           borderRadius: BorderRadius.circular(9),
         ),
         child: Row(
@@ -1944,7 +1945,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             Icon(
               icon,
               size: 15,
-              color: active ? Colors.white : const Color(0xFF52657D),
+              color: active ? Colors.white : AppColors.muted,
             ),
             const SizedBox(width: 5),
             Text(
@@ -1953,7 +1954,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                 fontSize: 10.5,
                 fontWeight: FontWeight.w800,
                 color:
-                    active ? Colors.white : const Color(0xFF52657D),
+                    active ? Colors.white : AppColors.muted,
               ),
             ),
           ],
@@ -2062,7 +2063,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: const Color(0xFFF0F6FF),
+            color: AppColors.background,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0xFFD8E7FB)),
           ),
@@ -2073,7 +2074,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                   const Icon(
                     Icons.gps_fixed,
                     size: 18,
-                    color: Color(0xFF1769E0),
+                    color: AppColors.primary,
                   ),
                   const SizedBox(width: 7),
                   const Expanded(
@@ -2114,7 +2115,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                 icon: const Icon(Icons.fiber_manual_record, size: 17),
                 label: const Text('Start Capturing'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF1769E0),
+                  backgroundColor: AppColors.primary,
                   padding: const EdgeInsets.symmetric(vertical: 13),
                 ),
               ),
@@ -2137,7 +2138,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             icon: const Icon(Icons.add_location_alt_outlined),
             label: const Text('Add Point'),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF1769E0),
+              backgroundColor: AppColors.primary,
               padding: const EdgeInsets.symmetric(vertical: 13),
             ),
           ),
@@ -2218,10 +2219,10 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                       decoration: BoxDecoration(
                         color: i < _completed && _started
                             ? const Color(0xFFEAF8F4)
-                            : const Color(0xFFF8FAFC),
+                            : AppColors.surfaceMuted,
                         borderRadius: BorderRadius.circular(9),
                         border: Border.all(
-                          color: const Color(0xFFE2E8F0),
+                          color: AppColors.border,
                         ),
                       ),
                       child: Row(
@@ -2230,7 +2231,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                             radius: 14,
                             backgroundColor: i < _completed && _started
                                 ? const Color(0xFF0F9F72)
-                                : const Color(0xFFE2E8F0),
+                                : AppColors.border,
                             child: Text(
                               '${i + 1}',
                               style: TextStyle(
@@ -2238,7 +2239,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                                 fontWeight: FontWeight.w800,
                                 color: i < _completed && _started
                                     ? Colors.white
-                                    : const Color(0xFF475569),
+                                    : AppColors.inkSoft,
                               ),
                             ),
                           ),
@@ -2259,7 +2260,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                                     'Free Mode capture',
                                     style: TextStyle(
                                       fontSize: 9,
-                                      color: Color(0xFF1769E0),
+                                      color: AppColors.primary,
                                     ),
                                   ),
                               ],
@@ -2321,7 +2322,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                   : 'Input waypoints are kept exactly as entered/captured.',
               style: const TextStyle(
                 fontSize: 9.5,
-                color: Color(0xFF718096),
+                color: AppColors.muted,
               ),
             ),
           ],
@@ -2334,7 +2335,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     final a = _analysis;
     final arc = a.type == PathType.arc;
     final color = a.type == PathType.none
-        ? const Color(0xFF718096)
+        ? AppColors.muted
         : a.valid
             ? const Color(0xFF0B8F55)
             : const Color(0xFFB45309);
@@ -2355,8 +2356,8 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
               ),
               decoration: BoxDecoration(
                 color: a.valid
-                    ? const Color(0xFFEAFBF3)
-                    : const Color(0xFFF5F7FA),
+                    ? AppColors.successSoft
+                    : AppColors.background,
                 borderRadius: BorderRadius.circular(11),
               ),
               child: Column(
@@ -2420,7 +2421,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
               ),
               decoration: BoxDecoration(
                 color: a.valid
-                    ? const Color(0xFFEAFBF3)
+                    ? AppColors.successSoft
                     : const Color(0xFFFFF7E8),
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -2479,7 +2480,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                   style: const TextStyle(
                     fontSize: 9.5,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF1E293B),
+                    color: AppColors.ink,
                   ),
                 ),
               ),
@@ -2529,9 +2530,9 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
               spacing: 14,
               runSpacing: 4,
               children: [
-                _dotLabel(const Color(0xFF0FA45B), 'Start Point'),
+                _dotLabel(AppColors.success, 'Start Point'),
                 _dotLabel(Colors.red, 'End Point'),
-                _dotLabel(const Color(0xFF1769E0), 'Generated Path'),
+                _dotLabel(AppColors.primary, 'Generated Path'),
               ],
             ),
           ],
@@ -2552,8 +2553,8 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                     const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                 decoration: BoxDecoration(
                   color: _view == v
-                      ? const Color(0xFF1769E0)
-                      : const Color(0xFFF0F4F8),
+                      ? AppColors.primary
+                      : AppColors.background,
                   borderRadius: BorderRadius.circular(7),
                 ),
                 child: Text(
@@ -2563,7 +2564,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                     fontWeight: FontWeight.w800,
                     color: _view == v
                         ? Colors.white
-                        : const Color(0xFF536174),
+                        : AppColors.muted,
                   ),
                 ),
               ),
@@ -2613,8 +2614,8 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                             ),
                             decoration: BoxDecoration(
                               color: _sideView == v
-                                  ? const Color(0xFF1769E0)
-                                  : const Color(0xFFF0F4F8),
+                                  ? AppColors.primary
+                                  : AppColors.background,
                               borderRadius: BorderRadius.circular(7),
                             ),
                             child: Text(
@@ -2624,7 +2625,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                                 fontWeight: FontWeight.w800,
                                 color: _sideView == v
                                     ? Colors.white
-                                    : const Color(0xFF536174),
+                                    : AppColors.muted,
                               ),
                             ),
                           ),
@@ -2719,7 +2720,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             Container(
               padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0F6FF),
+                color: AppColors.background,
                 borderRadius: BorderRadius.circular(9),
               ),
               child: Text(
@@ -2730,7 +2731,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                     : 'Generate the path to calculate preview and execution points.',
                 style: const TextStyle(
                   fontSize: 9.5,
-                  color: Color(0xFF52657D),
+                  color: AppColors.muted,
                 ),
               ),
             ),
@@ -2838,7 +2839,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                 decoration: InputDecoration(
                                   labelText: labels[i], isDense: true,
-                                  border: const OutlineInputBorder(),
                                 ),
                               ),
                             );
@@ -3060,7 +3060,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                   '${_saved.length} saved',
                   style: const TextStyle(
                     fontSize: 10,
-                    color: Color(0xFF718096),
+                    color: AppColors.muted,
                   ),
                 ),
               ],
@@ -3146,7 +3146,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                               _busy ? null : () => _loadTrajectory(t),
                           icon: const Icon(
                             Icons.download_outlined,
-                            color: Color(0xFF1769E0),
+                            color: AppColors.primary,
                           ),
                         ),
                         IconButton(
@@ -3162,7 +3162,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                                 },
                           icon: const Icon(
                             Icons.play_circle_fill,
-                            color: Color(0xFF1769E0),
+                            color: AppColors.primary,
                           ),
                         ),
                         IconButton(
@@ -3196,7 +3196,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                 icon: const Icon(Icons.save_outlined),
                 label: const Text('Save Current Trajectory'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF1769E0),
+                  backgroundColor: AppColors.primary,
                   padding: const EdgeInsets.symmetric(vertical: 13),
                 ),
               ),
@@ -3223,7 +3223,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             style: const TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF5C6C80),
+              color: AppColors.muted,
             ),
           ),
           const SizedBox(height: 5),
@@ -3268,7 +3268,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             style: const TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF5C6C80),
+              color: AppColors.muted,
             ),
           ),
           const SizedBox(height: 5),
@@ -3311,7 +3311,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             style: const TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF5C6C80),
+              color: AppColors.muted,
             ),
           ),
           const SizedBox(height: 4),
@@ -3349,7 +3349,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       ),
       child: Row(
         children: [
-          Icon(icon, size: 16, color: const Color(0xFF1769E0)),
+          Icon(icon, size: 16, color: AppColors.primary),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -3397,7 +3397,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         Icon(
           icon,
           size: 19,
-          color: const Color(0xFF1769E0),
+          color: AppColors.primary,
         ),
         const SizedBox(width: 7),
         Expanded(
@@ -3429,7 +3429,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
               label,
               style: const TextStyle(
                 fontSize: 9,
-                color: Color(0xFF536174),
+                color: AppColors.muted,
               ),
             ),
             const SizedBox(height: 2),
@@ -3690,7 +3690,7 @@ class _TrajectoryPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round;
 
       final line = Paint()
-        ..color = const Color(0xFF1769E0)
+        ..color = AppColors.primary
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3
         ..strokeCap = StrokeCap.round
@@ -3712,7 +3712,7 @@ class _TrajectoryPainter extends CustomPainter {
       canvas.drawCircle(
         _project(source.first, size),
         6.5,
-        Paint()..color = const Color(0xFF0FA45B),
+        Paint()..color = AppColors.success,
       );
       canvas.drawCircle(
         _project(source.last, size),
@@ -3732,7 +3732,7 @@ class _TrajectoryPainter extends CustomPainter {
         canvas,
         'Generate a path to preview',
         Offset(size.width * 0.34, size.height * 0.48),
-        const Color(0xFF64748B),
+        AppColors.muted,
       );
     }
 
@@ -3760,7 +3760,7 @@ class _TrajectoryPainter extends CustomPainter {
       canvas,
       view == '3D' ? 'X / Y / Z' : view,
       const Offset(10, 8),
-      const Color(0xFF475569),
+      AppColors.inkSoft,
       size: 10,
     );
   }
@@ -3890,7 +3890,7 @@ class _PlanarPainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = const Color(0xFF1769E0)
+          ..color = AppColors.primary
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3
           ..strokeCap = StrokeCap.round,
@@ -3901,7 +3901,7 @@ class _PlanarPainter extends CustomPainter {
           canvas.drawCircle(
             p,
             2.4,
-            Paint()..color = const Color(0xFF1769E0),
+            Paint()..color = AppColors.primary,
           );
         }
       }
@@ -3918,7 +3918,7 @@ class _PlanarPainter extends CustomPainter {
     canvas.drawCircle(
       project(_coords(source.first)),
       6,
-      Paint()..color = const Color(0xFF0FA45B),
+      Paint()..color = AppColors.success,
     );
     canvas.drawCircle(
       project(_coords(source.last)),
@@ -3950,7 +3950,7 @@ class _PlanarPainter extends CustomPainter {
     Canvas canvas,
     String text,
     Offset pos, [
-    Color color = const Color(0xFF64748B),
+    Color color = AppColors.muted,
   ]) {
     final tp = TextPainter(
       text: TextSpan(

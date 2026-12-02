@@ -1,19 +1,20 @@
 
 import 'package:flutter/material.dart';
 import 'login_screen.dart';
+import '../theme/app_theme.dart';
 
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
-  static const Color navy = Color(0xFF09265B);
-  static const Color blue = Color(0xFF0878E8);
+  static const Color navy = AppColors.navy;
+  static const Color blue = AppColors.primary;
 
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F7FF),
+      backgroundColor: AppColors.background,
       body: Stack(
         children: [
           // Background gradient
@@ -25,8 +26,8 @@ class SplashScreen extends StatelessWidget {
                   end: Alignment.bottomRight,
                   colors: [
                     Colors.white,
-                    Color(0xFFF0F7FF),
-                    Color(0xFFDCEEFF),
+                    AppColors.background,
+                    AppColors.primarySoft,
                   ],
                 ),
               ),
@@ -290,8 +291,8 @@ class _SplashProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF09265B);
-    const blue = Color(0xFF0878E8);
+    const navy = AppColors.navy;
+    const blue = AppColors.primary;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 10, 9, 12),
@@ -299,7 +300,7 @@ class _SplashProductCard extends StatelessWidget {
         color: Colors.white.withValues(alpha: 0.96),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: const Color(0xFFD6E8FA),
+          color: AppColors.border,
         ),
         boxShadow: [
           BoxShadow(
@@ -365,11 +366,11 @@ class _SplashProductCard extends StatelessWidget {
                 colors: isPro
                     ? const [
                         Color(0xFF06458E),
-                        Color(0xFF0878E8),
+                        AppColors.primary,
                       ]
                     : const [
-                        Color(0xFF079BEF),
-                        Color(0xFF0755B7),
+                        AppColors.primaryBright,
+                        AppColors.primary,
                       ],
               ),
               borderRadius: BorderRadius.circular(25),
@@ -427,8 +428,8 @@ class _ProductBenefitsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF09265B);
-    const blue = Color(0xFF0878E8);
+    const navy = AppColors.navy;
+    const blue = AppColors.primary;
 
     return Container(
       width: double.infinity,
@@ -458,7 +459,7 @@ class _ProductBenefitsCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: isPro
                       ? const Color(0xFFE4EEFF)
-                      : const Color(0xFFDCEEFF),
+                      : AppColors.primarySoft,
                   borderRadius: BorderRadius.circular(15),
                 ),
                 child: Icon(
@@ -505,7 +506,7 @@ class _ProductBenefitsCard extends StatelessWidget {
                     Text(
                       audience,
                       style: const TextStyle(
-                        color: Color(0xFF526987),
+                        color: AppColors.muted,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w500,
                       ),
@@ -580,11 +581,11 @@ class _ProductPill extends StatelessWidget {
           colors: isPro
               ? const [
                   Color(0xFF06458E),
-                  Color(0xFF0878E8),
+                  AppColors.primary,
                 ]
               : const [
-                  Color(0xFF079BEF),
-                  Color(0xFF0755B7),
+                  AppColors.primaryBright,
+                  AppColors.primary,
                 ],
         ),
         borderRadius: BorderRadius.circular(30),
@@ -630,7 +631,7 @@ class _Benefit extends StatelessWidget {
           textAlign: TextAlign.center,
           maxLines: 2,
           style: const TextStyle(
-            color: Color(0xFF526987),
+            color: AppColors.muted,
             fontSize: 10.5,
             height: 1.15,
             fontWeight: FontWeight.w600,
@@ -723,7 +724,7 @@ class _WavePainter extends CustomPainter {
 
     canvas.drawPath(
       wave3,
-      Paint()..color = const Color(0xFF0878E8),
+      Paint()..color = AppColors.primary,
     );
   }
 

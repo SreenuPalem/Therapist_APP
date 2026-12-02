@@ -7,6 +7,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import '../services/ble_link.dart';
 import 'dashboard_screen.dart';
 import 'free_mode_screen.dart';
+import '../theme/app_theme.dart';
 
 class BluetoothScreen extends StatefulWidget {
   final String therapistName;
@@ -306,7 +307,7 @@ class _BluetoothScreenState extends State<BluetoothScreen>
 
                               return ListTile(
                                 leading: const CircleAvatar(
-                                  backgroundColor: Color(0xFFE5F1FF),
+                                  backgroundColor: AppColors.primarySoft,
                                   child: Icon(
                                     Icons.bluetooth,
                                     color: primaryBlue,
@@ -377,7 +378,7 @@ class _BluetoothScreenState extends State<BluetoothScreen>
                 children: [
                   const CircleAvatar(
                     radius: 38,
-                    backgroundColor: Color(0xFFE5F1FF),
+                    backgroundColor: AppColors.primarySoft,
                     child: Icon(
                       Icons.home_rounded,
                       color: primaryBlue,
@@ -558,7 +559,7 @@ class _BluetoothScreenState extends State<BluetoothScreen>
                   children: [
                     CircleAvatar(
                       radius: 36,
-                      backgroundColor: const Color(0xFFE5F1FF),
+                      backgroundColor: AppColors.primarySoft,
                       child: Icon(
                         busy ? Icons.sync : Icons.tune_rounded,
                         color: primaryBlue,
@@ -1055,7 +1056,6 @@ class _BluetoothScreenState extends State<BluetoothScreen>
                       horizontal: 4,
                       vertical: 10,
                     ),
-                    border: OutlineInputBorder(),
                   ),
                 ),
               ),
@@ -1077,7 +1077,6 @@ class _BluetoothScreenState extends State<BluetoothScreen>
                       horizontal: 4,
                       vertical: 10,
                     ),
-                    border: OutlineInputBorder(),
                   ),
                 ),
               ),
@@ -1316,7 +1315,7 @@ class _BluetoothScreenState extends State<BluetoothScreen>
           duration: const Duration(milliseconds: 180),
           height: 44,
           decoration: BoxDecoration(
-            color: isSelected ? primaryBlue : const Color(0xFFF5F9FF),
+            color: isSelected ? primaryBlue : AppColors.background,
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
               color: isSelected ? primaryBlue : const Color(0xFFD5E4F5),

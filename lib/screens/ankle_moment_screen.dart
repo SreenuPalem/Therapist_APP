@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/ble_link.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class AnkleMomentScreen extends StatefulWidget {
   const AnkleMomentScreen({super.key});
@@ -122,13 +124,16 @@ class _AnkleMomentScreenState extends State<AnkleMomentScreen> {
   Widget build(BuildContext context) {
     final enabled = !_running && !_busy;
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FC),
-      appBar: AppBar(backgroundColor: const Color(0xFFF7F8FC), surfaceTintColor: Colors.transparent, elevation: 0,
-        title: const Text('Ankle Moment', style: TextStyle(color: Color(0xFF1E293B), fontWeight: FontWeight.bold))),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(backgroundColor: AppColors.background, surfaceTintColor: Colors.transparent, elevation: 0,
+        title: const Text('Ankle Moment', style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold))),
       body: SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Ankle Moment Motion', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
-        const SizedBox(height: 6),
-        Text(_isFree ? 'LC4 force controls Ankle Motor 4 in either direction.' : 'One repetition: Home → +Front → Home → −Back → Home', style: TextStyle(color: Colors.grey.shade600, fontSize: 14)),
+        BrandHero(
+          eyebrow: 'Ankle Moment',
+          title: 'Ankle Moment Motion',
+          subtitle: _isFree ? 'LC4 force controls Ankle Motor 4 in either direction.' : 'One repetition: Home → +Front → Home → −Back → Home',
+          icon: Icons.rotate_90_degrees_ccw_rounded,
+        ),
         const SizedBox(height: 22),
         _card(Column(children: [
           DropdownButtonFormField<String>(value: _mode, decoration: _dec('Mode'), items: const [
@@ -155,7 +160,7 @@ class _AnkleMomentScreenState extends State<AnkleMomentScreen> {
         ])),
         const SizedBox(height: 18),
         _card(Column(children: [
-          Row(children: [Icon(_running ? Icons.play_circle_fill_rounded : Icons.info_outline_rounded, color: _running ? Colors.green : const Color(0xFF3D5CFF)), const SizedBox(width: 12), Expanded(child: Text(_status, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1E293B))))]),
+          Row(children: [Icon(_running ? Icons.play_circle_fill_rounded : Icons.info_outline_rounded, color: _running ? AppColors.success : AppColors.primary), const SizedBox(width: 12), Expanded(child: Text(_status, style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.ink)))]),
           if (_progress.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: Align(alignment: Alignment.centerLeft, child: Text(_progress, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)))),
           if (_needsForce) ...[const SizedBox(height: 14), Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('LC4 force', style: TextStyle(fontWeight: FontWeight.w600)), Text('${_lc4.toStringAsFixed(3)} kg', style: const TextStyle(fontWeight: FontWeight.bold))])],
         ])),
@@ -169,7 +174,7 @@ class _AnkleMomentScreenState extends State<AnkleMomentScreen> {
     );
   }
 
-  InputDecoration _dec(String label) => InputDecoration(labelText: label, filled: true, fillColor: const Color(0xFFF8FAFC), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFE2E8F0))), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFE2E8F0))));
+  InputDecoration _dec(String label) => InputDecoration(labelText: label, filled: true, fillColor: AppColors.surfaceMuted, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)));
   Widget _field(TextEditingController c, String label, String? suffix, bool enabled) => TextField(controller: c, enabled: enabled, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: _dec(label).copyWith(suffixText: suffix));
-  Widget _card(Widget child) => Container(width: double.infinity, padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFFE2E8F0)), boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 16, offset: const Offset(0, 6))]), child: child);
+  Widget _card(Widget child) => Container(width: double.infinity, padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: AppColors.border), boxShadow: AppShadows.card), child: child);
 }

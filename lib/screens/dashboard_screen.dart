@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/ble_link.dart';
 import '../widgets/menu_card.dart';
 import '../widgets/device_status_bar.dart';
+import '../widgets/app_ui.dart';
 
 import 'free_mode_screen.dart';
 import 'play_motion_list_screen.dart';
@@ -12,6 +13,7 @@ import 'strength_test_mode_screen.dart';
 import 'trajectory_mode_screen.dart';
 import 'ankle_moment_screen.dart';
 import 'patients_screen.dart';
+import '../theme/app_theme.dart';
 
 class DashboardScreen extends StatelessWidget {
   final String patientName;
@@ -24,26 +26,36 @@ class DashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FC),
+      backgroundColor: AppColors.background,
 
       appBar: AppBar(
         automaticallyImplyLeading: false,
         elevation: 0,
-        backgroundColor: const Color(0xFFF7F8FC),
+        backgroundColor: AppColors.background,
         surfaceTintColor: Colors.transparent,
-        title: const Text(
-          'BloomRehab',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 21,
-            color: Color(0xFF1E293B),
-          ),
+        titleSpacing: 20,
+        title: Row(
+          children: [
+            Image.asset('assets/anthera_logo.png', height: 30),
+            const SizedBox(width: 10),
+            Container(width: 1, height: 22, color: AppColors.border),
+            const SizedBox(width: 10),
+            const Text(
+              'BloomRehab',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 18,
+                letterSpacing: -0.3,
+                color: AppColors.navy,
+              ),
+            ),
+          ],
         ),
         actions: [
           IconButton(
             icon: const Icon(
               Icons.notifications_none_rounded,
-              color: Color(0xFF334155),
+              color: AppColors.inkSoft,
             ),
             onPressed: () {},
           ),
@@ -57,107 +69,45 @@ class DashboardScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
               children: [
-                const Text(
-                  'Rehabilitation Dashboard',
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E293B),
-                  ),
-                ),
-
-                const SizedBox(height: 6),
-
-                Text(
-                  'Select a rehabilitation mode for the patient',
-                  style: TextStyle(
-                    color: Colors.grey.shade600,
-                    fontSize: 14,
-                  ),
-                ),
-
-                const SizedBox(height: 22),
-
-                // =========================================================
-                // SELECTED PATIENT CARD
-                // =========================================================
-
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: const Color(0xFFE2E8F0),
+                BrandHero(
+                  eyebrow: 'Rehabilitation Dashboard',
+                  title: patientName,
+                  subtitle: 'Select a rehabilitation mode for the patient',
+                  trailing: Material(
+                    color: Colors.white.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    child: IconButton(
+                      tooltip: 'Change Patient',
+                      icon: const Icon(
+                        Icons.swap_horiz_rounded,
+                        color: Colors.white,
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).pushReplacement(
+                          MaterialPageRoute(
+                            builder: (_) => const PatientsScreen(),
+                          ),
+                        );
+                      },
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.04),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
                   ),
-                  child: Row(
+                  bottom: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8EEFF),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: const Icon(
-                          Icons.person_rounded,
-                          color: Color(0xFF3D5CFF),
-                          size: 30,
-                        ),
+                      const StatusPill(
+                        label: 'Current patient',
+                        color: AppColors.sky,
+                        onDark: true,
                       ),
-
-                      const SizedBox(width: 14),
-
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'CURRENT PATIENT',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 1,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-
-                            const SizedBox(height: 5),
-
-                            Text(
-                              patientName,
-                              style: const TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF1E293B),
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      IconButton(
-                        tooltip: 'Change Patient',
-                        icon: const Icon(
-                          Icons.swap_horiz_rounded,
-                          color: Color(0xFF3D5CFF),
-                        ),
-                        onPressed: () {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute(
-                              builder: (_) => const PatientsScreen(),
-                            ),
-                          );
-                        },
+                      StatusPill(
+                        label: BleLink.instance.isConnected
+                            ? 'Therabot connected'
+                            : 'Therabot offline',
+                        color: BleLink.instance.isConnected
+                            ? const Color(0xFF4ADE80)
+                            : const Color(0xFFFCA5A5),
+                        onDark: true,
                       ),
                     ],
                   ),
@@ -165,17 +115,7 @@ class DashboardScreen extends StatelessWidget {
 
                 const SizedBox(height: 28),
 
-                const Text(
-                  'REHABILITATION MODES',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.1,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-
-                const SizedBox(height: 14),
+                const SectionLabel('Rehabilitation Modes'),
 
                 // =========================================================
                 // PLAY MOTION
@@ -205,7 +145,7 @@ class DashboardScreen extends StatelessWidget {
                   icon: Icons.fiber_manual_record_rounded,
                   title: 'Record Motion',
                   subtitle: 'Record a new rehabilitation motion',
-                  color: Colors.green,
+                  color: AppColors.success,
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -299,17 +239,7 @@ class DashboardScreen extends StatelessWidget {
 
                 const SizedBox(height: 28),
 
-                const Text(
-                  'DATA MANAGEMENT',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.1,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-
-                const SizedBox(height: 14),
+                const SectionLabel('Data Management'),
 
                 // =========================================================
                 // CLEAR DATA
@@ -335,17 +265,7 @@ class DashboardScreen extends StatelessWidget {
                 // DEVICE STATUS
                 // =========================================================
 
-                const Text(
-                  'DEVICE STATUS',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.1,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-
-                const SizedBox(height: 14),
+                const SectionLabel('Device Status'),
 
                 Container(
                   padding: const EdgeInsets.all(18),
@@ -354,8 +274,8 @@ class DashboardScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: BleLink.instance.isConnected
-                          ? Colors.green.withOpacity(0.25)
-                          : Colors.red.withOpacity(0.20),
+                          ? AppColors.success.withOpacity(0.25)
+                          : AppColors.danger.withOpacity(0.20),
                     ),
                     boxShadow: [
                       BoxShadow(
@@ -372,8 +292,8 @@ class DashboardScreen extends StatelessWidget {
                         height: 52,
                         decoration: BoxDecoration(
                           color: BleLink.instance.isConnected
-                              ? Colors.green.withOpacity(0.10)
-                              : Colors.red.withOpacity(0.10),
+                              ? AppColors.success.withOpacity(0.10)
+                              : AppColors.danger.withOpacity(0.10),
                           borderRadius: BorderRadius.circular(15),
                         ),
                         child: Icon(
@@ -381,8 +301,8 @@ class DashboardScreen extends StatelessWidget {
                               ? Icons.bluetooth_connected_rounded
                               : Icons.bluetooth_disabled_rounded,
                           color: BleLink.instance.isConnected
-                              ? Colors.green
-                              : Colors.redAccent,
+                              ? AppColors.success
+                              : AppColors.danger,
                           size: 28,
                         ),
                       ),
@@ -400,7 +320,7 @@ class DashboardScreen extends StatelessWidget {
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
-                                color: Color(0xFF1E293B),
+                                color: AppColors.ink,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -414,8 +334,8 @@ class DashboardScreen extends StatelessWidget {
                                   height: 7,
                                   decoration: BoxDecoration(
                                     color: BleLink.instance.isConnected
-                                        ? Colors.green
-                                        : Colors.redAccent,
+                                        ? AppColors.success
+                                        : AppColors.danger,
                                     shape: BoxShape.circle,
                                   ),
                                 ),

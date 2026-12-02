@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/patient_store.dart';
 import 'add_patient_screen.dart';
 import 'bluetooth_screen.dart';
+import '../theme/app_theme.dart';
 
 class PatientsScreen extends StatefulWidget {
   final String therapistName;
@@ -23,7 +24,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
   static const Color primaryBlue = Color(0xFF0878D9);
   static const Color darkBlue = Color(0xFF092653);
   static const Color lightBlue = Color(0xFFEAF5FF);
-  static const Color background = Color(0xFFF5F9FF);
+  static const Color background = AppColors.background;
 
   final TextEditingController searchController =
       TextEditingController();
@@ -358,7 +359,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
               color: Colors.white,
               borderRadius: BorderRadius.circular(30),
               border: Border.all(
-                color: const Color(0xFFDDEBFA),
+                color: AppColors.border,
               ),
               boxShadow: const [
                 BoxShadow(
@@ -378,7 +379,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
               decoration: InputDecoration(
                 hintText: 'Search patient by name or ID',
                 hintStyle: const TextStyle(
-                  color: Color(0xFF63748B),
+                  color: AppColors.muted,
                   fontSize: 14,
                 ),
                 prefixIcon: const Icon(
@@ -415,7 +416,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: const Color(0xFFDDEBFA),
+              color: AppColors.border,
             ),
           ),
           child: const Icon(
@@ -781,7 +782,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
           border: Border.all(
             color: isSelected
                 ? primaryBlue
-                : const Color(0xFFDCE9F7),
+                : AppColors.border,
             width: isSelected ? 1.8 : 1,
           ),
           boxShadow: const [
@@ -836,7 +837,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                   Text(
                     'ID: ${patient.id}',
                     style: const TextStyle(
-                      color: Color(0xFF63748B),
+                      color: AppColors.muted,
                       fontSize: 11,
                     ),
                   ),
@@ -846,7 +847,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                   Text(
                     '${patient.age} years  •  ${patient.gender}',
                     style: const TextStyle(
-                      color: Color(0xFF63748B),
+                      color: AppColors.muted,
                       fontSize: 11,
                     ),
                   ),
@@ -971,7 +972,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: const Color(0xFFDCE9F7),
+          color: AppColors.border,
         ),
       ),
       child: Column(

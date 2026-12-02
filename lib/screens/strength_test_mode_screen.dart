@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_ui.dart';
 import '../widgets/menu_card.dart';
 import 'isometric_test_screen.dart';
 import 'isokinetic_test_screen.dart';
@@ -15,11 +16,14 @@ class StrengthTestModeScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            'Choose a test mode',
-            style: TextStyle(fontSize: 16, color: Colors.grey.shade700, fontWeight: FontWeight.w600),
+          const BrandHero(
+            eyebrow: 'Strength Test',
+            title: 'Measure patient strength',
+            subtitle: 'Choose a test mode to begin. Live force is charted in real time.',
+            icon: Icons.fitness_center_rounded,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 26),
+          const SectionLabel('Choose a test mode'),
           MenuCard(
             icon: Icons.fitness_center,
             title: 'Isometric',

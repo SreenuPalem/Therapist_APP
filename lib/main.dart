@@ -4,6 +4,7 @@ import 'navigation/app_navigator.dart';
 import 'screens/splash_screen.dart';
 import 'services/patient_store.dart';
 import 'services/voice_assistant_service.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,25 +28,7 @@ class BloomRehabApp extends StatelessWidget {
       navigatorKey: appNavigatorKey,
       title: 'Anthera Dynamics',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF0878E8),
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF1F7FF),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
-          elevation: 0,
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF0878E8),
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-      ),
+      theme: AppTheme.light,
       home: const SplashScreen(),
     );
   }

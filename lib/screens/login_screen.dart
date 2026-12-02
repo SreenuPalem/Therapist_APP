@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/therapist_storage.dart';
 import 'register_screen.dart';
 import 'patients_screen.dart';
+import '../theme/app_theme.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -20,10 +21,10 @@ class _LoginScreenState extends State<LoginScreen> {
   bool loading = false;
   String? error;
 
-  static const Color primaryBlue = Color(0xFF0878E8);
-  static const Color deepBlue = Color(0xFF0755A8);
-  static const Color darkBlue = Color(0xFF09265B);
-  static const Color paleBlue = Color(0xFFF1F7FF);
+  static const Color primaryBlue = AppColors.primary;
+  static const Color deepBlue = AppColors.primary;
+  static const Color darkBlue = AppColors.navy;
+  static const Color paleBlue = AppColors.background;
 
   @override
   void dispose() {
@@ -103,18 +104,18 @@ class _LoginScreenState extends State<LoginScreen> {
         fontSize: 15,
         fontWeight: FontWeight.w500,
       ),
-      prefixIcon: Icon(icon, color: const Color(0xFF526987), size: 23),
+      prefixIcon: Icon(icon, color: AppColors.muted, size: 23),
       suffixIcon: suffix,
       filled: true,
-      fillColor: const Color(0xFFF8FBFF),
+      fillColor: AppColors.surfaceMuted,
       contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 17),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(32),
-        borderSide: const BorderSide(color: Color(0xFFD4E5F8)),
+        borderSide: const BorderSide(color: AppColors.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(32),
-        borderSide: const BorderSide(color: Color(0xFFD4E5F8)),
+        borderSide: const BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(32),
@@ -149,7 +150,7 @@ class _LoginScreenState extends State<LoginScreen> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: selected ? primaryBlue : const Color(0xFFD6E8FA),
+              color: selected ? primaryBlue : AppColors.border,
               width: selected ? 2 : 1,
             ),
             boxShadow: [
@@ -168,7 +169,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   borderRadius: BorderRadius.circular(13),
                   child: Container(
                     width: double.infinity,
-                    color: const Color(0xFFF0F7FF),
+                    color: AppColors.background,
                     child: Image.asset(
                       image,
                       fit: BoxFit.contain,
@@ -197,7 +198,7 @@ class _LoginScreenState extends State<LoginScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: pro ? const Color(0xFF0755A8) : primaryBlue,
+                  color: pro ? AppColors.primary : primaryBlue,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -248,7 +249,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   end: Alignment.bottomRight,
                   colors: [
                     Color(0xFFFFFFFF),
-                    Color(0xFFF1F7FF),
+                    AppColors.background,
                     Color(0xFFE4F1FF),
                   ],
                 ),
@@ -286,7 +287,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const Text(
                         'Access your rehabilitation workspace',
                         style: TextStyle(
-                          color: Color(0xFF526987),
+                          color: AppColors.muted,
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
                         ),
@@ -299,7 +300,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.94),
                           borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: const Color(0xFFDDEBFA)),
+                          border: Border.all(color: AppColors.border),
                           boxShadow: [
                             BoxShadow(
                               color: const Color(0xFF367FC1).withOpacity(0.13),
@@ -336,7 +337,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     obscure
                                         ? Icons.visibility_outlined
                                         : Icons.visibility_off_outlined,
-                                    color: const Color(0xFF526987),
+                                    color: AppColors.muted,
                                   ),
                                 ),
                               ),
@@ -365,7 +366,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   gradient: const LinearGradient(
-                                    colors: [Color(0xFF079BEF), Color(0xFF0755B7)],
+                                    colors: [AppColors.primaryBright, AppColors.primary],
                                   ),
                                   borderRadius: BorderRadius.circular(32),
                                   boxShadow: [
@@ -416,7 +417,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 14),
                             Row(
                               children: [
-                                const Expanded(child: Divider(color: Color(0xFFD6E5F5))),
+                                const Expanded(child: Divider(color: AppColors.border)),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 12),
                                   child: Text(
@@ -427,7 +428,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                   ),
                                 ),
-                                const Expanded(child: Divider(color: Color(0xFFD6E5F5))),
+                                const Expanded(child: Divider(color: AppColors.border)),
                               ],
                             ),
                             const SizedBox(height: 12),

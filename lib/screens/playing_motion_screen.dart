@@ -6,6 +6,7 @@ import '../models/motion.dart';
 import '../services/ble_link.dart';
 import '../widgets/device_status_bar.dart';
 import 'play_motion_configure_screen.dart';
+import '../theme/app_theme.dart';
 
 class PlayingMotionScreen
     extends StatefulWidget {
@@ -681,9 +682,7 @@ class _PlayingMotionScreenState
                                     resting
                                         ? Colors
                                             .orange
-                                        : const Color(
-                                            0xFF3D5CFF,
-                                          ),
+                                        : AppColors.primary,
                                   ),
                                 ),
                               ),
@@ -703,9 +702,7 @@ class _PlayingMotionScreenState
                                     color: resting
                                         ? Colors
                                             .orange
-                                        : const Color(
-                                            0xFF3D5CFF,
-                                          ),
+                                        : AppColors.primary,
                                   ),
 
                                   const SizedBox(

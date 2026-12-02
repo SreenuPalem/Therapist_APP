@@ -860,8 +860,6 @@ class _IsokineticTestScreenState
                         'Search motions',
                     prefixIcon:
                         Icon(Icons.search),
-                    border:
-                        OutlineInputBorder(),
                     isDense: true,
                   ),
                   onChanged: (value) {
@@ -1116,8 +1114,6 @@ class _IsokineticTestScreenState
                         decoration:
                             const InputDecoration(
                           labelText: 'Sets',
-                          border:
-                              OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -1137,8 +1133,6 @@ class _IsokineticTestScreenState
                             const InputDecoration(
                           labelText:
                               'Reps/Set',
-                          border:
-                              OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -1158,8 +1152,6 @@ class _IsokineticTestScreenState
                             const InputDecoration(
                           labelText:
                               'Rest (s)',
-                          border:
-                              OutlineInputBorder(),
                         ),
                       ),
                     ),
@@ -1277,8 +1269,6 @@ class _IsokineticTestScreenState
                         'Rest Between Motions (s)',
                     helperText:
                         'Applied once before the next motion.',
-                    border:
-                        OutlineInputBorder(),
                   ),
                 ),
               ],

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../services/ble_link.dart';
 import '../services/motion_storage.dart';
 import '../widgets/device_status_bar.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class ClearDataScreen extends StatefulWidget {
   const ClearDataScreen({super.key});
@@ -72,28 +74,46 @@ class _ClearDataScreenState extends State<ClearDataScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        color: Colors.red.shade50,
-                        shape: BoxShape.circle,
+                    AppCard(
+                      padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 84,
+                            height: 84,
+                            decoration: BoxDecoration(
+                              color: AppColors.dangerSoft,
+                              borderRadius: BorderRadius.circular(AppRadii.lg),
+                            ),
+                            child: const Icon(Icons.delete_outline_rounded,
+                                size: 42, color: AppColors.danger),
+                          ),
+                          const SizedBox(height: 20),
+                          const Text(
+                            'Clear all saved data?',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'This will delete all saved data from this device.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 14.5, color: AppColors.muted, height: 1.4),
+                          ),
+                        ],
                       ),
-                      child: const Icon(Icons.delete_outline, size: 48, color: Colors.redAccent),
                     ),
                     const SizedBox(height: 24),
-                    const Text(
-                      'This will delete all saved data from this device.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 16),
-                    ),
-                    const SizedBox(height: 32),
                     SizedBox(
                       width: double.infinity,
-                      height: 48,
+                      height: 52,
                       child: ElevatedButton(
                         onPressed: clearing ? null : _clearAll,
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
                         child: clearing
                             ? const SizedBox(
                                 height: 20,

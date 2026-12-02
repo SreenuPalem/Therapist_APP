@@ -7,6 +7,7 @@ import '../services/ble_link.dart';
 import '../services/motion_storage.dart';
 import '../services/unity_position_link.dart';
 import 'dashboard_screen.dart';
+import '../theme/app_theme.dart';
 
 class FreeModeScreen extends StatefulWidget {
   final String patientName;
@@ -68,8 +69,8 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
   double _maxPositiveZ = 0.0;
   double _maxNegativeZ = 0.0;
 
-  static const Color _primaryColor = Color(0xFF2563EB);
-  static const Color _backgroundColor = Color(0xFFF6F8FC);
+  static const Color _primaryColor = AppColors.primary;
+  static const Color _backgroundColor = AppColors.background;
 
   @override
   void initState() {
@@ -443,7 +444,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                     style: TextStyle(
                       fontSize: 23,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF172033),
+                      color: AppColors.ink,
                     ),
                   ),
 
@@ -520,12 +521,12 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
         decoration: BoxDecoration(
           color: selected
               ? _primaryColor.withOpacity(0.08)
-              : const Color(0xFFF8FAFC),
+              : AppColors.surfaceMuted,
           borderRadius: BorderRadius.circular(15),
           border: Border.all(
             color: selected
                 ? _primaryColor
-                : const Color(0xFFE5E7EB),
+                : AppColors.border,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -548,7 +549,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                       fontWeight: FontWeight.bold,
                       color: selected
                           ? _primaryColor
-                          : const Color(0xFF172033),
+                          : AppColors.ink,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -583,14 +584,14 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.surfaceMuted,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(motor, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF172033))),
+          Text(motor, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
           const SizedBox(height: 9),
           Row(
             children: [
@@ -603,7 +604,6 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                     labelText: 'Forward (− force)',
                     suffixText: 'kg',
                     isDense: true,
-                    border: OutlineInputBorder(),
                   ),
                 ),
               ),
@@ -617,7 +617,6 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                     labelText: 'Backward (+ force)',
                     suffixText: 'kg',
                     isDense: true,
-                    border: OutlineInputBorder(),
                   ),
                 ),
               ),
@@ -655,7 +654,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
           minHeight: 0,
         ),
         filled: true,
-        fillColor: const Color(0xFFF8FAFC),
+        fillColor: AppColors.surfaceMuted,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
@@ -663,7 +662,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(
-            color: Color(0xFFE5E7EB),
+            color: AppColors.border,
           ),
         ),
         focusedBorder: OutlineInputBorder(
@@ -693,7 +692,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
           style: const TextStyle(
             fontSize: 19,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF172033),
+            color: AppColors.ink,
           ),
         ),
         const SizedBox(height: 3),
@@ -730,7 +729,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: const Color(0xFFE7EAF0),
+            color: AppColors.border,
           ),
           boxShadow: [
             BoxShadow(
@@ -770,7 +769,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF172033),
+                color: AppColors.ink,
               ),
             ),
             const SizedBox(height: 2),
@@ -803,7 +802,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
         vertical: 14,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.surfaceMuted,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -844,7 +843,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
-                    color: Color(0xFF172033),
+                    color: AppColors.ink,
                   ),
                 ),
               ],
@@ -854,7 +853,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
           Container(
             width: 1,
             height: 38,
-            color: const Color(0xFFE5E7EB),
+            color: AppColors.border,
           ),
 
           const SizedBox(width: 16),
@@ -876,7 +875,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
-                    color: Color(0xFF172033),
+                    color: AppColors.ink,
                   ),
                 ),
               ],
@@ -899,7 +898,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
       appBar: AppBar(
         elevation: 0,
         backgroundColor: _backgroundColor,
-        foregroundColor: const Color(0xFF172033),
+        foregroundColor: AppColors.ink,
         title: const Text(
           'Free Mode',
           style: TextStyle(
@@ -930,12 +929,12 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                   gradient: LinearGradient(
                     colors: _running
                         ? [
-                            const Color(0xFF16A34A),
-                            const Color(0xFF22C55E),
+                            const Color(0xFF0E8A5B),
+                            AppColors.success,
                           ]
                         : [
-                            const Color(0xFF2563EB),
-                            const Color(0xFF4F46E5),
+                            AppColors.navy,
+                            AppColors.primary,
                           ],
                   ),
                   borderRadius: BorderRadius.circular(24),
@@ -1022,7 +1021,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: const Color(0xFFE7EAF0),
+                    color: AppColors.border,
                   ),
                 ),
                 child: Column(
@@ -1071,9 +1070,9 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
+                          color: AppColors.surfaceMuted,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFE5E7EB)),
+                          border: Border.all(color: AppColors.border),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1117,14 +1116,14 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                           suffixText: 'kg',
                           prefixIcon: const Icon(Icons.speed_rounded, color: _primaryColor),
                           filled: true,
-                          fillColor: const Color(0xFFF8FAFC),
+                          fillColor: AppColors.surfaceMuted,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                             borderSide: BorderSide.none,
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                            borderSide: const BorderSide(color: AppColors.border),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -1185,7 +1184,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                           icon: const Icon(Icons.refresh_rounded),
                         ),
                         filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
+                        fillColor: AppColors.surfaceMuted,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide.none,
@@ -1193,7 +1192,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: const BorderSide(
-                            color: Color(0xFFE5E7EB),
+                            color: AppColors.border,
                           ),
                         ),
                         focusedBorder: OutlineInputBorder(
@@ -1327,7 +1326,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: const Color(0xFFE7EAF0),
+                    color: AppColors.border,
                   ),
                 ),
                 child: Column(
@@ -1440,7 +1439,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: const Color(0xFFE7EAF0),
+                    color: AppColors.border,
                   ),
                 ),
                 child: Column(
@@ -1474,7 +1473,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFF172033),
+                                  color: AppColors.ink,
                                 ),
                               ),
 
