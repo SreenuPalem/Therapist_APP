@@ -12,7 +12,7 @@ class StrengthTestModeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Strength Test')),
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), title: const Text('Strength Test')),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [

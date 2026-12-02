@@ -23,9 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
   String? error;
 
   static const Color primaryBlue = AppColors.primary;
-  static const Color deepBlue = AppColors.primary;
   static const Color darkBlue = AppColors.navy;
-  static const Color paleBlue = AppColors.background;
 
   @override
   void dispose() {

@@ -15,6 +15,7 @@ import 'bluetooth_screen.dart';
 
 import 'package:permission_handler/permission_handler.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class VoiceAssistantScreen extends StatefulWidget {
 
@@ -973,7 +974,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
 
       backgroundColor: AppColors.background,
 
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
 
         title: const Text(
 
@@ -989,9 +990,9 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
 
         centerTitle: true,
 
-        backgroundColor: Colors.white,
+        
 
-        foregroundColor: Colors.black,
+        
 
         elevation: 0,
 
@@ -1143,15 +1144,16 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
 
                   shape: BoxShape.circle,
 
-                  color: _voiceControlEnabled
-
-                      ? (_isListening
-
-                          ? Colors.red.shade400
-
-                          : Colors.blue.shade600)
-
-                      : Colors.grey.shade400,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: _voiceControlEnabled
+                        ? (_isListening
+                            ? const [Color(0xFFFF7A7A), AppColors.danger]
+                            : const [AppColors.sky, AppColors.primary])
+                        : const [Color(0xFFCBD5E1), Color(0xFF94A3B8)],
+                  ),
+                  border: Border.all(color: Colors.white, width: 6),
 
                   boxShadow: [
 
@@ -1161,11 +1163,11 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
 
                         color: (_isListening
 
-                                ? Colors.red
+                                ? AppColors.danger
 
-                                : Colors.blue)
+                                : AppColors.primary)
 
-                            .withOpacity(0.25),
+                            .withOpacity(0.28),
 
                         blurRadius: 30,
 

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 import '../services/ble_link.dart';
 import '../widgets/live_line_chart.dart';
@@ -75,7 +77,7 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         title: const Text('Isometric Test'),
       ),
       body: _starting
@@ -146,10 +148,7 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
     );
   }
 
-  Widget _sectionTitle(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-      );
+  Widget _sectionTitle(String text) => SectionLabel(text);
 
   Widget _liveValuesRow() {
     return Row(
@@ -164,21 +163,7 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
   }
 
   Widget _liveValueCard(String label, double value, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.25)),
-      ),
-      child: Column(
-        children: [
-          Text(label, style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          Text('${value.toStringAsFixed(2)} kg', style: const TextStyle(fontWeight: FontWeight.bold)),
-        ],
-      ),
-    );
+    return MetricTile(label: label, value: '${value.toStringAsFixed(2)} kg', color: color);
   }
 }
 
@@ -196,9 +181,14 @@ class _ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline, color: Colors.redAccent, size: 40),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(22)),
+              child: const Icon(Icons.link_off_rounded, color: AppColors.danger, size: 36),
+            ),
             const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center),
+            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.inkSoft, fontWeight: FontWeight.w600)),
             const SizedBox(height: 16),
             ElevatedButton(onPressed: onRetry, child: const Text('Retry')),
           ],

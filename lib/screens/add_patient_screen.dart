@@ -88,21 +88,21 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
+        
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back,
-            color: AppColors.ink,
+            color: Colors.white,
           ),
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
           'Add Patient',
           style: TextStyle(
-            color: AppColors.ink,
+            color: Colors.white,
             fontWeight: FontWeight.w700,
           ),
         ),

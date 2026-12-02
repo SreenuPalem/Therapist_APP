@@ -8,6 +8,7 @@ import '../services/motion_storage.dart';
 import '../services/unity_position_link.dart';
 import 'dashboard_screen.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class FreeModeScreen extends StatefulWidget {
   final String patientName;
@@ -512,63 +513,66 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     required IconData icon,
     required VoidCallback? onTap,
   }) {
-    return InkWell(
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(15),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        height: 132,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: selected
-              ? _primaryColor.withOpacity(0.08)
-              : AppColors.surfaceMuted,
-          borderRadius: BorderRadius.circular(15),
+          gradient: selected ? AppColors.heroGradient : null,
+          color: selected ? null : AppColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
           border: Border.all(
-            color: selected
-                ? _primaryColor
-                : AppColors.border,
-            width: selected ? 1.5 : 1,
+            color: selected ? Colors.transparent : AppColors.border,
           ),
+          boxShadow: selected ? AppShadows.raised : null,
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              icon,
-              size: 23,
-              color: selected ? _primaryColor : Colors.grey.shade600,
+            Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: selected ? Colors.white.withOpacity(0.16) : AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, size: 21, color: selected ? Colors.white : AppColors.primary),
+                ),
+                const Spacer(),
+                AnimatedOpacity(
+                  opacity: selected ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: const Icon(Icons.check_circle_rounded, size: 20, color: AppColors.sky),
+                ),
+              ],
             ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.bold,
-                      color: selected
-                          ? _primaryColor
-                          : AppColors.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                ],
+            const Spacer(),
+            Text(
+              title,
+              maxLines: 2,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.15,
+                fontWeight: FontWeight.w800,
+                color: selected ? Colors.white : AppColors.ink,
               ),
             ),
-            if (selected)
-              const Icon(
-                Icons.check_circle_rounded,
-                size: 19,
-                color: _primaryColor,
+            const SizedBox(height: 3),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.2,
+                color: selected ? Colors.white.withOpacity(0.75) : AppColors.muted,
               ),
+            ),
           ],
         ),
       ),
@@ -895,10 +899,10 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     return Scaffold(
       backgroundColor: _backgroundColor,
 
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         elevation: 0,
-        backgroundColor: _backgroundColor,
-        foregroundColor: AppColors.ink,
+        
+        
         title: const Text(
           'Free Mode',
           style: TextStyle(

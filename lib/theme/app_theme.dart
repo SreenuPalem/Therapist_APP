@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Brand palette for the app, taken from the Anthera Dynamics logo and
 /// antheradynamics.com: deep navy, logo blue and a bright sky accent on a
@@ -141,21 +142,21 @@ class AppTheme {
       dividerColor: AppColors.divider,
       splashFactory: InkSparkle.splashFactory,
       appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.ink,
+        backgroundColor: AppColors.navy,
+        foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        scrolledUnderElevation: 0.5,
-        shadowColor: AppColors.border,
+        scrolledUnderElevation: 0,
         centerTitle: false,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
         titleTextStyle: TextStyle(
-          color: AppColors.ink,
+          color: Colors.white,
           fontSize: 20,
           fontWeight: FontWeight.w800,
           letterSpacing: -0.3,
         ),
-        iconTheme: IconThemeData(color: AppColors.ink),
-        actionsIconTheme: IconThemeData(color: AppColors.inkSoft),
+        iconTheme: IconThemeData(color: Colors.white),
+        actionsIconTheme: IconThemeData(color: Colors.white),
       ),
       cardTheme: CardThemeData(
         color: AppColors.surface,

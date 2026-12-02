@@ -64,7 +64,7 @@ class _ClearDataScreenState extends State<ClearDataScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(leading: const BackButton(), title: const Text('Clear Data')),
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), leading: const BackButton(), title: const Text('Clear Data')),
       body: Column(
         children: [
           Expanded(

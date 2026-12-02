@@ -24,7 +24,6 @@ class PatientsScreen extends StatefulWidget {
 class _PatientsScreenState extends State<PatientsScreen> {
   static const Color primaryBlue = AppColors.primary;
   static const Color darkBlue = AppColors.navy;
-  static const Color lightBlue = Color(0xFFEAF5FF);
   static const Color background = AppColors.background;
 
   final TextEditingController searchController =

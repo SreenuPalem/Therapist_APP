@@ -11,6 +11,7 @@ import '../services/ble_link.dart';
 import '../widgets/device_status_bar.dart';
 import 'motion_recorded_screen.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class RecordScreen extends StatefulWidget {
   const RecordScreen({super.key});
@@ -444,7 +445,7 @@ class _RecordScreenState extends State<RecordScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         title: const Text(
           'Record Motion',
         ),

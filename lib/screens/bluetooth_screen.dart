@@ -812,44 +812,6 @@ class _BluetoothScreenState extends State<BluetoothScreen>
   // UI HELPERS
   // ------------------------------------------------------------
 
-  Widget _buildBrand() {
-  return Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Image.asset(
-        'assets/logo.png',
-        width: 48,
-        height: 48,
-        fit: BoxFit.contain,
-      ),
-      const SizedBox(width: 8),
-      const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'ANTHERA',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-              color: Color(0xFF174C91),
-            ),
-          ),
-          Text(
-            'DYNAMICS',
-            style: TextStyle(
-              fontSize: 10,
-              letterSpacing: 2.4,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF1685D8),
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
-}
-
   Widget _sectionTitle(String title, IconData icon) {
     return Row(
       children: [

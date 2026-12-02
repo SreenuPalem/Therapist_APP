@@ -125,8 +125,8 @@ class _AnkleMomentScreenState extends State<AnkleMomentScreen> {
     final enabled = !_running && !_busy;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(backgroundColor: AppColors.background, surfaceTintColor: Colors.transparent, elevation: 0,
-        title: const Text('Ankle Moment', style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold))),
+      appBar: AppBar(flexibleSpace: const AppBarGradient(),  surfaceTintColor: Colors.transparent, elevation: 0,
+        title: const Text('Ankle Moment', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
       body: SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         BrandHero(
           eyebrow: 'Ankle Moment',

@@ -5,6 +5,7 @@ import '../models/motion.dart';
 import '../services/ble_link.dart';
 import '../widgets/device_status_bar.dart';
 import 'playing_motion_screen.dart';
+import '../widgets/app_ui.dart';
 
 /// Configuration for one motion inside the playback sequence.
 class MotionPlaybackConfig {
@@ -249,7 +250,7 @@ class _PlayMotionConfigureScreenState
             motions.length;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         leading: const BackButton(),
         title: const Text(
           'Configure Motions',
@@ -611,7 +612,7 @@ class _PlaybackSummaryScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         leading: const BackButton(),
         title: const Text(
           'Review Sequence',

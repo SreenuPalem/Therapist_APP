@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 import '../services/ble_link.dart';
 import '../widgets/live_line_chart.dart';
@@ -213,7 +215,7 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         title: const Text('Elastic Test'),
       ),
       body: ListView(
@@ -449,78 +451,23 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
   }
 
   Widget _valueCard(String label, double value, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.25)),
-      ),
-      child: Column(
-        children: [
-          Text(
-            '$label Threshold',
-            style: TextStyle(
-              fontSize: 11,
-              color: color,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${value.toStringAsFixed(2)} kg',
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ],
-      ),
-    );
+    return MetricTile(label: '$label Threshold', value: '${value.toStringAsFixed(2)} kg', color: color);
   }
 
   Widget _livePositionCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _positionValue('M1 / X', _p1),
-          _positionValue('M2 / Z', _p2),
-          _positionValue('M3 / Y', _p3),
-        ],
-      ),
-    );
-  }
-
-  Widget _positionValue(String label, int value) {
-    return Column(
+    return Row(
       children: [
-        Text(
-          '$value steps',
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          label,
-          style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
-        ),
+        Expanded(child: MetricTile(label: 'M1 / X', value: '$_p1 steps', color: AppColors.primary)),
+        const SizedBox(width: 8),
+        Expanded(child: MetricTile(label: 'M2 / Z', value: '$_p2 steps', color: AppColors.primary)),
+        const SizedBox(width: 8),
+        Expanded(child: MetricTile(label: 'M3 / Y', value: '$_p3 steps', color: AppColors.primary)),
       ],
     );
   }
 
   Widget _sectionTitle(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 14,
-        ),
-      ),
-    );
+    return SectionLabel(text);
   }
+
 }

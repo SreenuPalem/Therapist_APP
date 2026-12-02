@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 
 import '../models/motion.dart';
 import '../services/motion_smoother.dart';
 import '../services/motion_storage.dart';
 import '../widgets/device_status_bar.dart';
+import '../widgets/app_ui.dart';
 
 class MotionRecordedScreen extends StatefulWidget {
   /// These are ALWAYS the raw samples received from the ESP.
@@ -137,7 +139,7 @@ class _MotionRecordedScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         leading: const BackButton(),
         title: const Text(
           'Motion Recorded',
@@ -163,13 +165,25 @@ class _MotionRecordedScreenState
                     width: 96,
                     height: 96,
                     decoration: BoxDecoration(
-                      color: Colors.green.shade50,
                       shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF4ADE80), AppColors.success],
+                      ),
+                      border: Border.all(color: Colors.white, width: 5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.success.withOpacity(0.35),
+                          blurRadius: 26,
+                          offset: const Offset(0, 12),
+                        ),
+                      ],
                     ),
                     child: const Icon(
-                      Icons.check,
-                      size: 48,
-                      color: Colors.green,
+                      Icons.check_rounded,
+                      size: 50,
+                      color: Colors.white,
                     ),
                   ),
 

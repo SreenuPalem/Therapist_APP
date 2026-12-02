@@ -8,6 +8,7 @@ import '../services/ble_link.dart';
 import '../services/motion_storage.dart';
 import '../widgets/device_status_bar.dart';
 import '../widgets/live_line_chart.dart';
+import '../widgets/app_ui.dart';
 
 class IsokineticTestScreen extends StatefulWidget {
   const IsokineticTestScreen({super.key});
@@ -829,7 +830,7 @@ class _IsokineticTestScreenState
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         leading: const BackButton(),
         title:
             const Text('Isokinetic Test'),
@@ -999,7 +1000,7 @@ class _IsokineticTestScreenState
             selectedMotions.length;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         leading: const BackButton(),
         title: const Text(
           'Configure Isokinetic',
@@ -1222,7 +1223,7 @@ class _IsokineticTestScreenState
 
   Widget _buildReview() {
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         leading: const BackButton(),
         title:
             const Text('Review Sequence'),
@@ -1368,7 +1369,7 @@ class _IsokineticTestScreenState
         orderedConfigs[currentMotionIndex];
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         automaticallyImplyLeading:
             false,
         title:
@@ -1810,63 +1811,11 @@ class _IsokineticTestScreenState
     double value,
     Color color,
   ) {
-    return Container(
-      padding:
-          const EdgeInsets.symmetric(
-        vertical: 12,
-      ),
-      decoration:
-          BoxDecoration(
-        color:
-            color.withOpacity(0.08),
-        borderRadius:
-            BorderRadius.circular(12),
-        border: Border.all(
-          color:
-              color.withOpacity(0.25),
-        ),
-      ),
-      child: Column(
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontWeight:
-                  FontWeight.bold,
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${value.toStringAsFixed(2)} kg',
-            style:
-                const TextStyle(
-              fontWeight:
-                  FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
+    return MetricTile(label: label, value: '${value.toStringAsFixed(2)} kg', color: color);
   }
 
   Widget _chartTitle(String title) {
-    return Padding(
-      padding:
-          const EdgeInsets.only(
-        bottom: 8,
-      ),
-      child: Text(
-        title,
-        style:
-            const TextStyle(
-          fontWeight:
-              FontWeight.bold,
-          fontSize: 14,
-        ),
-      ),
-    );
+    return SectionLabel(title);
   }
 
   Widget _stat(

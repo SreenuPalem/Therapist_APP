@@ -7,6 +7,7 @@ import '../widgets/device_status_bar.dart';
 import 'play_motion_configure_screen.dart';
 import 'record_screen.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class PlayMotionListScreen extends StatefulWidget {
   const PlayMotionListScreen({super.key});
@@ -562,17 +563,18 @@ class _PlayMotionListScreenState
         Text(
           title,
           style: const TextStyle(
-            fontSize: 24,
+            fontSize: 22,
             fontWeight: FontWeight.w800,
+            letterSpacing: -0.4,
             color: AppColors.ink,
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 4),
         Text(
           subtitle,
-          style: TextStyle(
-            fontSize: 14,
-            color: Colors.grey.shade600,
+          style: const TextStyle(
+            fontSize: 13.5,
+            color: AppColors.muted,
           ),
         ),
       ],
@@ -584,15 +586,13 @@ class _PlayMotionListScreenState
       width: 44,
       height: 44,
       decoration: BoxDecoration(
-        color: primaryColor.withOpacity(
-          0.08,
-        ),
+        gradient: AppColors.buttonGradient,
         borderRadius:
             BorderRadius.circular(13),
       ),
-      child: Icon(
+      child: const Icon(
         Icons.show_chart_rounded,
-        color: primaryColor,
+        color: Colors.white,
       ),
     );
   }
@@ -1066,25 +1066,23 @@ class _PlayMotionListScreenState
             horizontal: 5,
           ),
           decoration: BoxDecoration(
-            color: selected
-                ? primaryColor.withOpacity(0.06)
-                : Colors.white,
+            gradient: selected ? AppColors.buttonGradient : null,
+            color: selected ? null : Colors.white,
             borderRadius:
-                BorderRadius.circular(14),
+                BorderRadius.circular(AppRadii.md),
             border: Border.all(
               color: selected
-                  ? primaryColor
-                  : Colors.grey.shade200,
-              width:
-                  selected ? 1.5 : 1,
+                  ? Colors.transparent
+                  : AppColors.border,
             ),
+            boxShadow: selected ? AppShadows.raised : null,
           ),
           child: Column(
             children: [
               Icon(
                 icon,
                 color:
-                    selected ? primaryColor : color,
+                    selected ? Colors.white : color,
                 size: 23,
               ),
               const SizedBox(height: 6),
@@ -1098,7 +1096,7 @@ class _PlayMotionListScreenState
                           : FontWeight.w500,
                   color:
                       selected
-                          ? primaryColor
+                          ? Colors.white
                           : AppColors.inkSoft,
                 ),
               ),
@@ -1568,9 +1566,8 @@ class _PlayMotionListScreenState
       backgroundColor:
           AppColors.background,
 
-      appBar: AppBar(
-        backgroundColor:
-            AppColors.background,
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
+        
         surfaceTintColor:
             Colors.transparent,
         elevation: 0,
@@ -1578,7 +1575,7 @@ class _PlayMotionListScreenState
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back,
-            color: AppColors.ink,
+            color: Colors.white,
           ),
           onPressed: () {
             Navigator.of(context).pop();
@@ -1592,7 +1589,7 @@ class _PlayMotionListScreenState
             Text(
               'Play Motion',
               style: TextStyle(
-                color: AppColors.ink,
+                color: Colors.white,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -1600,7 +1597,7 @@ class _PlayMotionListScreenState
               'Select, configure and play your motions',
               style: TextStyle(
                 fontSize: 11,
-                color: AppColors.muted,
+                color: Colors.white70,
                 fontWeight:
                     FontWeight.normal,
               ),

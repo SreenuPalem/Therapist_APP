@@ -7,6 +7,7 @@ import '../services/ble_link.dart';
 import '../widgets/device_status_bar.dart';
 import 'play_motion_configure_screen.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 class PlayingMotionScreen
     extends StatefulWidget {
@@ -585,7 +586,7 @@ class _PlayingMotionScreenState
         currentConfig;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
         automaticallyImplyLeading:
             false,
         title: const Text(
@@ -656,85 +657,66 @@ class _PlayingMotionScreenState
                         // REP CIRCLE
                         // ------------------------------------------------
 
-                        SizedBox(
-                          width: 200,
-                          height: 200,
+                        Container(
+                          width: 236,
+                          height: 236,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white,
+                            boxShadow: [
+                              BoxShadow(
+                                color: (resting ? AppColors.warning : AppColors.primary).withOpacity(0.18),
+                                blurRadius: 40,
+                                offset: const Offset(0, 16),
+                              ),
+                            ],
+                          ),
                           child: Stack(
-                            alignment:
-                                Alignment.center,
+                            alignment: Alignment.center,
                             children: [
-                              SizedBox(
-                                width: 200,
-                                height: 200,
-                                child:
-                                    CircularProgressIndicator(
-                                  value:
-                                      _repProgress,
-                                  strokeWidth:
-                                      10,
-                                  backgroundColor:
-                                      Colors
-                                          .grey
-                                          .shade200,
-                                  valueColor:
-                                      AlwaysStoppedAnimation<
-                                          Color>(
-                                    resting
-                                        ? Colors
-                                            .orange
-                                        : AppColors.primary,
+                              SizedBox.expand(
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: 0, end: _repProgress.clamp(0.0, 1.0).toDouble()),
+                                  duration: const Duration(milliseconds: 400),
+                                  builder: (context, v, _) => CircularProgressIndicator(
+                                    value: v,
+                                    strokeWidth: 14,
+                                    strokeCap: StrokeCap.round,
+                                    backgroundColor: resting ? AppColors.warningSoft : AppColors.primarySoft,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      resting ? AppColors.warning : AppColors.primary,
+                                    ),
                                   ),
                                 ),
                               ),
-
                               Column(
-                                mainAxisSize:
-                                    MainAxisSize
-                                        .min,
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
-                                    resting
-                                        ? Icons
-                                            .hourglass_bottom
-                                        : Icons
-                                            .directions_walk,
-                                    size: 40,
-                                    color: resting
-                                        ? Colors
-                                            .orange
-                                        : AppColors.primary,
+                                    resting ? Icons.hourglass_bottom_rounded : Icons.directions_walk_rounded,
+                                    size: 34,
+                                    color: resting ? AppColors.warning : AppColors.primary,
                                   ),
-
-                                  const SizedBox(
-                                    height: 8,
-                                  ),
-
+                                  const SizedBox(height: 6),
                                   Text(
                                     '$currentRep / '
                                     '${config.reps}',
-                                    style:
-                                        const TextStyle(
-                                      fontSize:
-                                          20,
-                                      fontWeight:
-                                          FontWeight
-                                              .bold,
+                                    style: const TextStyle(
+                                      fontSize: 34,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -1,
+                                      color: AppColors.navy,
                                     ),
                                   ),
-
-                                  const SizedBox(
-                                    height: 4,
-                                  ),
-
+                                  const SizedBox(height: 2),
                                   Text(
-                                    resting
-                                        ? 'Resting'
-                                        : 'Repetitions',
-                                    style:
-                                        TextStyle(
-                                      color: Colors
-                                          .grey
-                                          .shade600,
+                                    resting ? 'RESTING' : 'REPETITIONS',
+                                    style: const TextStyle(
+                                      color: AppColors.muted,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1.4,
                                     ),
                                   ),
                                 ],
@@ -1149,27 +1131,39 @@ class _PlayingMotionScreenState
     String label,
     String value,
   ) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style:
-              const TextStyle(
-            fontWeight:
-                FontWeight.bold,
-            fontSize: 16,
+    return Container(
+      width: 96,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
+              color: AppColors.ink,
+            ),
           ),
-        ),
-        Text(
-          label,
-          style:
-              TextStyle(
-            color:
-                Colors.grey.shade600,
-            fontSize: 12,
+          const SizedBox(height: 2),
+          Text(
+            label.toUpperCase(),
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
