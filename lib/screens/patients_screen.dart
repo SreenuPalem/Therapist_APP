@@ -10,6 +10,7 @@ import '../models/motion.dart';
 import '../models/strength_test_result.dart';
 import '../services/motion_storage.dart';
 import '../services/patient_store.dart';
+import '../services/session_log.dart';
 import '../services/test_result_storage.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
@@ -61,6 +62,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
 
   List<SavedMotion> _motions = [];
   List<StrengthTestResult> _results = [];
+  List<TherapySession> _sessions = [];
   bool _loadingData = true;
 
   @override
@@ -92,10 +94,15 @@ class _PatientsScreenState extends State<PatientsScreen> {
     try {
       results = await TestResultStorage.instance.listAll();
     } catch (_) {}
+    List<TherapySession> sessions = [];
+    try {
+      sessions = await SessionLogStorage.instance.listAll();
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _motions = motions;
       _results = results;
+      _sessions = sessions;
       _loadingData = false;
     });
   }
@@ -107,6 +114,22 @@ class _PatientsScreenState extends State<PatientsScreen> {
   List<SavedMotion> _motionsFor(Patient p) =>
       _motions.where((m) => m.patientId == p.id).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
+  List<TherapySession> get _selSessions => _sessions.where((s) => s.patientId == _selectedId).toList();
+
+  static IconData _modeIcon(String mode) => switch (mode) {
+        'Play Motion' => Icons.play_circle_outline_rounded,
+        'Trajectory' => Icons.route_rounded,
+        'Play in Motion' => Icons.alt_route_rounded,
+        _ => Icons.accessibility_new_rounded,
+      };
+
+  static Color _modeColor(String mode) => switch (mode) {
+        'Play Motion' => AppColors.primary,
+        'Trajectory' => const Color(0xFF2CA4C9),
+        'Play in Motion' => const Color(0xFF14B8A6),
+        _ => const Color(0xFFF08A24),
+      };
+
   List<StrengthTestResult> _resultsFor(Patient p) =>
       _results.where((r) => r.patientId == p.id).toList()..sort((a, b) => b.startedAt.compareTo(a.startedAt));
 
@@ -114,6 +137,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
     DateTime? last = p.lastSessionAt;
     for (final m in _motions) {
       if (m.patientId == p.id && (last == null || m.createdAt.isAfter(last))) last = m.createdAt;
+    }
+    for (final s in _sessions) {
+      if (s.patientId == p.id && (last == null || s.startedAt.isAfter(last))) last = s.startedAt;
     }
     for (final r in _results) {
       if (r.patientId == p.id && (last == null || r.startedAt.isAfter(last))) last = r.startedAt;
@@ -292,6 +318,14 @@ class _PatientsScreenState extends State<PatientsScreen> {
     }
     b
       ..writeln()
+      ..writeln('Therapy sessions')
+      ..writeln('Date,Mode,Duration (s),Completed,Summary');
+    for (final x in _sessions.where((x) => x.patientId == p.id)) {
+      b.writeln('${_dateTime.format(x.startedAt)},${_csv(x.mode)},${x.duration.inSeconds},'
+          '${x.completed ? 'yes' : 'no'},${_csv(x.summary)}');
+    }
+    b
+      ..writeln()
       ..writeln('Recorded motions')
       ..writeln('Date,Name,Samples');
     for (final m in motions) {
@@ -400,7 +434,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 Text(_analytics ? 'Analytics & Reports' : 'Patient Management',
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
                 Text(
-                    '${widget.therapistName}  ·  ${DateFormat('EEEE, d MMMM').format(DateTime.now())}  ·  $count patients',
+                    '${widget.therapistName}  ·  ${DateFormat('EEEE, d MMMM').format(DateTime.now())}  ·  $count patient${count == 1 ? '' : 's'}',
                     style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
               ],
             ),
@@ -851,7 +885,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white)),
                       const SizedBox(height: 3),
                       Text(
-                        '${results.length} strength tests  ·  ${motions.length} motions recorded  ·  progress charts and export',
+                        '${_selSessions.length} sessions  ·  ${results.length} strength tests  ·  ${motions.length} motions recorded',
                         style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.85)),
                       ),
                     ],
@@ -1046,10 +1080,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
           children: [
             Expanded(
                 child: _StatTile(
-                    icon: Icons.gesture_rounded,
+                    icon: Icons.event_note_rounded,
                     color: AppColors.primary,
-                    value: '${motions.length}',
-                    label: 'Motions recorded')),
+                    value: '${_selSessions.length}',
+                    label: 'Therapy sessions')),
             const SizedBox(width: 14),
             Expanded(
                 child: _StatTile(
@@ -1221,6 +1255,14 @@ class _PatientsScreenState extends State<PatientsScreen> {
           AppColors.primary,
           'Recorded motion · ${m.name}',
           '${m.sampleCount} samples'
+        ),
+      for (final s in _selSessions)
+        (
+          s.startedAt,
+          _modeIcon(s.mode),
+          _modeColor(s.mode),
+          '${s.mode} session',
+          '${s.summary.isEmpty ? '' : '${s.summary} · '}${_dur(s.duration)}${s.completed ? '' : ' · stopped early'}',
         ),
       for (final r in results)
         (

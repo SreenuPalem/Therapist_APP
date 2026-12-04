@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/motion.dart';
 import '../services/ble_link.dart';
+import '../services/session_log.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/motion_session_ui.dart';
@@ -1438,6 +1439,21 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       _sessionExpanded = null;
     });
 
+    final log = SessionLogger('Trajectory');
+    var motionsDone = 0;
+    log.begin({
+      'motions': [
+        for (final e in _session)
+          {
+            'name': e.name,
+            'points': e.points.length,
+            'mode': e.settings.mode.label,
+            'sets': e.settings.sets,
+            'reps': e.settings.reps,
+            'speed': e.settings.speed,
+          }
+      ],
+    });
     try {
       for (var i = 0; i < _session.length; i++) {
         if (_sessionStopRequested || !mounted) break;
@@ -1501,6 +1517,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
           onTimeout: () => throw TimeoutException('Trajectory timed out.'),
         );
         _trajectoryDone = null;
+        if (!_sessionStopRequested) motionsDone++;
 
         final last = i == _session.length - 1;
         if (!last && st.restAfterSeconds > 0 && !_sessionStopRequested) {
@@ -1522,6 +1539,13 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       if (mounted) setState(() => _status = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       _betweenTimer?.cancel();
+      final total = _session.length;
+      final modes = _session.map((e) => e.settings.mode.label).toSet().join(', ');
+      log.end(
+        completed: motionsDone == total,
+        summary: '$motionsDone of $total motion${total == 1 ? '' : 's'}  ·  $modes',
+        details: {'motionsCompleted': motionsDone},
+      );
       if (mounted) {
         setState(() {
           _sessionRunning = false;

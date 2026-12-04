@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/ble_link.dart';
+import '../services/session_log.dart';
 import '../services/unity_position_link.dart';
 import 'dashboard_screen.dart';
 import 'trajectory_mode_screen.dart';
@@ -62,6 +63,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
 
   bool _running = false;
   bool _busy = false;
+  SessionLogger? _log;
   bool _homing = false;
 
   double _x = 0.0;
@@ -107,6 +109,37 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     });
   }
 
+  @override
+  void dispose() {
+    _endLog();
+    _positionSub?.cancel();
+    super.dispose();
+  }
+
+  void _beginLog(String mode, Map<String, dynamic> details) {
+    _log = SessionLogger(mode)..begin(details);
+  }
+
+  /// Saves the Free Mode session with the range of motion reached per axis.
+  void _endLog() {
+    final log = _log;
+    _log = null;
+    if (log == null || !log.active) return;
+    double r(double a, double b) => double.parse((a - b).toStringAsFixed(1));
+    final rx = r(_maxPositiveX, _maxNegativeX), ry = r(_maxPositiveY, _maxNegativeY), rz = r(_maxPositiveZ, _maxNegativeZ);
+    log.end(
+      summary: 'Range of motion  X ${rx.toStringAsFixed(1)}  ·  Y ${ry.toStringAsFixed(1)}  ·  Z ${rz.toStringAsFixed(1)} cm',
+      details: {
+        'rangeCm': {'x': rx, 'y': ry, 'z': rz},
+        'maxCm': {
+          'x': [_maxNegativeX, _maxPositiveX],
+          'y': [_maxNegativeY, _maxPositiveY],
+          'z': [_maxNegativeZ, _maxPositiveZ],
+        },
+      },
+    );
+  }
+
   Future<void> _loadSavedMotions() async {
     final paths = await loadSavedTrajectories();
     if (!mounted) return;
@@ -128,6 +161,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     try {
       await BleLink.instance.stopMotionFreeMode();
       await UnityPositionLink.instance.stop();
+      _endLog();
       if (!mounted) return;
       setState(() { _running = false; _busy = false; });
     } catch (e) {
@@ -164,6 +198,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
         pointsCm: _pathForDevice(path).map((p) => [p.x, p.y, p.z]).toList(),
       );
       await UnityPositionLink.instance.start();
+      _beginLog('Play in Motion', {'trajectory': path.name, 'points': path.points.length, 'speed': _motionSpeed, 'thresholdsKg': thresholds});
       if (!mounted) return;
       setState(() { _running = true; _busy = false; });
     } catch (e) {
@@ -391,6 +426,12 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
 
       await UnityPositionLink.instance.start();
 
+      _beginLog(_restricted ? 'Restricted Free Mode' : 'Free Mode', {
+        'speed': _freeSpeed,
+        'thresholdsKg': thresholds,
+        if (_restricted) 'limitsCm': [xLimit, yLimit, zLimit],
+      });
+
       if (!mounted) return;
 
       setState(() {
@@ -421,6 +462,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
       await BleLink.instance.stopFreeMode();
 
       await UnityPositionLink.instance.stop();
+      _endLog();
 
       if (!mounted) return;
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/ble_link.dart';
 import '../services/motion_storage.dart';
+import '../services/session_log.dart';
 import '../services/test_result_storage.dart';
 import '../widgets/device_status_bar.dart';
 import '../theme/app_theme.dart';
@@ -39,6 +40,7 @@ class _ClearDataScreenState extends State<ClearDataScreen> {
     try {
       await MotionStorage.instance.clearAll();
       await TestResultStorage.instance.clearAll();
+      await SessionLogStorage.instance.clearAll();
 
       if (BleLink.instance.isConnected) {
         try {

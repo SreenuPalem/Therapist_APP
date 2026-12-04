@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../services/session_log.dart';
+
 import '../models/motion.dart';
 import '../services/ble_link.dart';
 import '../widgets/device_status_bar.dart';
@@ -34,6 +36,7 @@ class PlayingMotionScreen
 class _PlayingMotionScreenState
     extends State<PlayingMotionScreen> {
   StreamSubscription<String>? _sub;
+  final SessionLogger _log = SessionLogger('Play Motion');
 
   // ------------------------------------------------------------
   // CURRENT MOTION
@@ -89,6 +92,20 @@ class _PlayingMotionScreenState
       _onLine,
     );
 
+    _log.begin({
+      'motions': [
+        for (final c in widget.configurations)
+          {
+            'name': c.motion.name,
+            'mode': c.mode.label,
+            'sets': c.sets,
+            'reps': c.reps,
+            'speed': c.speedFactor,
+            'thresholdsKg': c.directionalThresholds,
+          }
+      ],
+    });
+
     // Start first motion after the screen
     // has been displayed.
     WidgetsBinding.instance
@@ -99,10 +116,28 @@ class _PlayingMotionScreenState
 
   @override
   void dispose() {
+    if (_log.active) _finishLog();
     _sub?.cancel();
     _motionRestTimer?.cancel();
 
     super.dispose();
+  }
+
+  /// Saves this session to the active patient's history.
+  void _finishLog() {
+    if (!_log.active) return;
+    final total = widget.configurations.length;
+    final done = completed ? total : currentMotionIndex;
+    final modes = widget.configurations.map((c) => c.mode.label).toSet().join(', ');
+    final first = widget.configurations.first;
+    final volume = widget.configurations.every((c) => c.sets == first.sets && c.reps == first.reps)
+        ? '${first.sets} × ${first.reps}'
+        : 'mixed sets';
+    _log.end(
+      completed: completed,
+      summary: '$done of $total motion${total == 1 ? '' : 's'}  ·  $modes  ·  $volume',
+      details: {'motionsCompleted': done},
+    );
   }
 
   // ==========================================================
@@ -382,6 +417,7 @@ class _PlayingMotionScreenState
     if (isLastMotion) {
       setState(() {
         completed = true;
+        _finishLog();
 
         resting = false;
 
@@ -493,6 +529,7 @@ class _PlayingMotionScreenState
         widget.configurations.length) {
       setState(() {
         completed = true;
+        _finishLog();
       });
 
       return;

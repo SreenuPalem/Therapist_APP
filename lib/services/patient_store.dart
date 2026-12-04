@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'motion_storage.dart';
+import 'session_log.dart';
 import 'test_result_storage.dart';
 
 class Patient {
@@ -206,6 +207,7 @@ class PatientStore {
 
     await _savePatients();
     await TestResultStorage.instance.deleteForPatient(id);
+    await SessionLogStorage.instance.deleteForPatient(id);
     await MotionStorage.instance.unlinkPatient(id);
   }
 
