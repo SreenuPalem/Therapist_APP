@@ -17,7 +17,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final mobileCtrl = TextEditingController();
   final passwordCtrl = TextEditingController();
 
-  String? selectedSystem;
   bool obscure = true;
   bool loading = false;
   String? error;
@@ -33,13 +32,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _login() async {
     FocusScope.of(context).unfocus();
-
-    if (selectedSystem == null) {
-      setState(() {
-        error = 'Please select Therabot Standard or Therabot Pro.';
-      });
-      return;
-    }
 
     final mobile = mobileCtrl.text.trim();
     final password = passwordCtrl.text;
@@ -76,7 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
         MaterialPageRoute(
           builder: (_) => PatientsScreen(
             therapistName: therapist.name,
-            selectedSystem: selectedSystem!,
+            selectedSystem: 'Therabot',
           ),
         ),
       );
@@ -116,132 +108,6 @@ class _LoginScreenState extends State<LoginScreen> {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadii.md),
         borderSide: const BorderSide(color: primaryBlue, width: 1.6),
-      ),
-    );
-  }
-
-  Widget _productCard({
-    required String title,
-    required String subtitle,
-    required String image,
-    required String system,
-    required bool pro,
-  }) {
-    final selected = selectedSystem == system;
-
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          selectedSystem = system;
-          error = null;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primarySoft : Colors.white,
-          borderRadius: BorderRadius.circular(AppRadii.lg),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
-            width: selected ? 2 : 1.2,
-          ),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: AppColors.primary.withOpacity(0.18),
-                    blurRadius: 22,
-                    offset: const Offset(0, 10),
-                  ),
-                ]
-              : AppShadows.card,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                  child: AspectRatio(
-                    aspectRatio: 1.3,
-                    child: Image.asset(
-                      image,
-                      fit: BoxFit.cover,
-                      alignment: pro ? const Alignment(-0.3, -0.1) : Alignment.center,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 8,
-                  top: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.94),
-                      borderRadius: BorderRadius.circular(AppRadii.pill),
-                    ),
-                    child: Text(
-                      pro ? 'PRO' : 'STANDARD',
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 8,
-                  top: 8,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: selected ? AppColors.primary : Colors.white,
-                      border: Border.all(
-                        color: selected ? Colors.white : AppColors.border,
-                        width: 2,
-                      ),
-                    ),
-                    child: selected
-                        ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
-                        : null,
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    pro ? 'Therabot Pro' : 'Therabot Standard',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.ink,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 11.5),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -321,9 +187,28 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _formCard() {
     return Container(
+      padding: const EdgeInsets.fromLTRB(34, 36, 34, 30),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        boxShadow: AppShadows.card,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(AppRadii.md),
+              ),
+              child: const Icon(Icons.lock_person_outlined, color: AppColors.primary, size: 26),
+            ),
+          ),
+          const SizedBox(height: 18),
           const Text(
             'Welcome back',
             style: TextStyle(
@@ -335,37 +220,10 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Choose your Therabot, then sign in to continue.',
+            'Sign in to manage your patients and Therabot sessions.',
             style: TextStyle(color: AppColors.muted, fontSize: 14.5),
           ),
-          const SizedBox(height: 18),
-          LayoutBuilder(
-            builder: (context, c) {
-              final standard = _productCard(
-                title: 'THERABOT STANDARD',
-                subtitle: 'For Homes & Rehab Centers',
-                image: 'assets/therabot-product.png',
-                system: 'Therabot Standard',
-                pro: false,
-              );
-              final pro = _productCard(
-                title: 'THERABOT PRO',
-                subtitle: 'For Hospitals & Clinics',
-                image: 'assets/therabot-pro.png',
-                system: 'Therabot Pro',
-                pro: true,
-              );
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: standard),
-                  const SizedBox(width: 10),
-                  Expanded(child: pro),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 28),
 
           // Existing mobile/password authentication remains unchanged.
           TextField(
@@ -505,8 +363,16 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: SingleChildScrollView(
                             padding: const EdgeInsets.symmetric(horizontal: 44, vertical: 24),
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 460),
-                              child: _formCard(),
+                              constraints: const BoxConstraints(maxWidth: 480),
+                              child: Column(
+                                children: [
+                                  _formCard(),
+                                  const SizedBox(height: 18),
+                                  const Text('Therabot  ·  Robotic rehabilitation by Anthera Dynamics',
+                                      style: TextStyle(
+                                          fontSize: 12, color: AppColors.faint, fontWeight: FontWeight.w500)),
+                                ],
+                              ),
                             ),
                           ),
                         ),

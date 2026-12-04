@@ -19,7 +19,7 @@ class BluetoothScreen extends StatefulWidget {
   const BluetoothScreen({
     super.key,
     this.therapistName = 'Therapist',
-    this.selectedSystem = 'Therabot Standard',
+    this.selectedSystem = 'Therabot',
     this.patientName = '',
     this.patientId = '',
   });

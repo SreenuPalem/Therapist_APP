@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/motion.dart';
+import '../models/strength_test_result.dart';
 import '../services/ble_link.dart';
 import '../services/motion_storage.dart';
+import '../services/strength_session_recorder.dart';
 import '../widgets/device_status_bar.dart';
 import '../widgets/live_line_chart.dart';
 import '../widgets/app_ui.dart';
@@ -103,6 +105,8 @@ class _IsokineticTestScreenState
 
   String status = '';
 
+  final _recorder = StrengthSessionRecorder(type: StrengthTestType.isokinetic);
+
   // ============================================================
   // FORCE DATA
   // ============================================================
@@ -138,6 +142,8 @@ class _IsokineticTestScreenState
 
     lineSub?.cancel();
     strengthSub?.cancel();
+
+    unawaited(_saveResult(completed: false));
 
     setsCtrl.dispose();
     repsCtrl.dispose();
@@ -199,6 +205,8 @@ class _IsokineticTestScreenState
     if (orderedConfigs.isEmpty) {
       return;
     }
+
+    _recorder.start();
 
     setState(() {
       page = 3;
@@ -443,6 +451,7 @@ class _IsokineticTestScreenState
             orderedConfigs.length - 1;
 
     if (isLast) {
+      unawaited(_saveResult(completed: true));
       setState(() {
         playing = false;
         resting = false;
@@ -530,6 +539,7 @@ class _IsokineticTestScreenState
 
     if (currentMotionIndex >=
         orderedConfigs.length) {
+      unawaited(_saveResult(completed: true));
       setState(() {
         completed = true;
         playing = false;
@@ -552,6 +562,8 @@ class _IsokineticTestScreenState
         sample.length != 3) {
       return;
     }
+
+    _recorder.add(sample);
 
     setState(() {
       _pushCapped(lc1, sample[0]);
@@ -589,6 +601,27 @@ class _IsokineticTestScreenState
   // STOP
   // ============================================================
 
+  /// Saves the run to the active patient's history. Safe to call more
+  /// than once: the recorder only saves the first time.
+  Future<void> _saveResult({required bool completed}) async {
+    if (!_recorder.isRecording) return;
+    await _recorder.finish(
+      completed: completed,
+      parameters: {
+        'motions': [
+          for (final c in orderedConfigs)
+            {
+              'name': c.motion.name,
+              'motionId': c.motion.id,
+              'sets': c.sets,
+              'reps': c.reps,
+              'restSeconds': c.restSeconds,
+            },
+        ],
+      },
+    );
+  }
+
   Future<void> _stop() async {
     if (stopping) return;
 
@@ -608,6 +641,8 @@ class _IsokineticTestScreenState
       await BleLink.instance
           .stopPlayback();
     } catch (_) {}
+
+    await _saveResult(completed: false);
 
     if (!mounted) return;
 

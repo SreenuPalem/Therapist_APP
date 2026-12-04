@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/ble_link.dart';
 import '../services/motion_storage.dart';
+import '../services/test_result_storage.dart';
 import '../widgets/device_status_bar.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
@@ -21,7 +22,7 @@ class _ClearDataScreenState extends State<ClearDataScreen> {
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Clear all data?'),
-        content: const Text('This will permanently delete all saved motions on this device.'),
+        content: const Text('This will permanently delete all saved motions and strength test results on this device. Patients are kept.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
           TextButton(
@@ -37,6 +38,7 @@ class _ClearDataScreenState extends State<ClearDataScreen> {
     setState(() => clearing = true);
     try {
       await MotionStorage.instance.clearAll();
+      await TestResultStorage.instance.clearAll();
 
       if (BleLink.instance.isConnected) {
         try {

@@ -1,12 +1,24 @@
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' hide TextDirection;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../models/motion.dart';
+import '../models/strength_test_result.dart';
+import '../services/motion_storage.dart';
 import '../services/patient_store.dart';
-import 'add_patient_screen.dart';
-import 'bluetooth_screen.dart';
+import '../services/test_result_storage.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
+import 'bluetooth_screen.dart';
+import 'clear_data_screen.dart';
 
+/// Patient hub on one page: the patient list on the left (Recent, All,
+/// Favourites, search, add) and the selected patient's profile on the right
+/// (overview, history, assessments, notes, start session, export).
 class PatientsScreen extends StatefulWidget {
   final String therapistName;
   final String selectedSystem;
@@ -14,834 +26,596 @@ class PatientsScreen extends StatefulWidget {
   const PatientsScreen({
     super.key,
     this.therapistName = 'Therapist',
-    this.selectedSystem = 'Therabot Standard',
+    this.selectedSystem = 'Therabot',
   });
 
   @override
   State<PatientsScreen> createState() => _PatientsScreenState();
 }
 
+enum _ListTab { recent, all, favourites }
+
+enum _ProfileTab { overview, history, assessments, notes }
+
 class _PatientsScreenState extends State<PatientsScreen> {
-  static const Color primaryBlue = AppColors.primary;
-  static const Color darkBlue = AppColors.navy;
-  static const Color background = AppColors.background;
+  static final DateFormat _day = DateFormat('d MMM yyyy');
+  static final DateFormat _short = DateFormat('d MMM');
+  static final DateFormat _dateTime = DateFormat('d MMM yyyy, HH:mm');
 
-  final TextEditingController searchController =
-      TextEditingController();
+  final TextEditingController _search = TextEditingController();
+  final TextEditingController _notes = TextEditingController();
 
-  final GlobalKey patientListKey = GlobalKey();
+  String _query = '';
+  _ListTab _listTab = _ListTab.all;
+  _ProfileTab _profileTab = _ProfileTab.overview;
+  String? _selectedId;
+  bool _showProfileOnNarrow = false;
 
-  String searchQuery = '';
-  String? selectedPatientId;
+  List<SavedMotion> _motions = [];
+  List<StrengthTestResult> _results = [];
+  bool _loadingData = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadActivity();
+  }
 
   @override
   void dispose() {
-    searchController.dispose();
+    _search.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
-  // ---------------------------------------------------------
-  // PATIENT SEARCH
-  // ---------------------------------------------------------
-
-  List<Patient> _filteredPatients(List<Patient> patients) {
-    if (searchQuery.trim().isEmpty) return patients;
-
-    final query = searchQuery.trim().toLowerCase();
-
-    return patients.where((patient) {
-      return patient.name.toLowerCase().contains(query) ||
-          patient.id.toLowerCase().contains(query) ||
-          patient.phone.toLowerCase().contains(query);
-    }).toList();
+  Future<void> _loadActivity() async {
+    List<SavedMotion> motions = [];
+    List<StrengthTestResult> results = [];
+    try {
+      motions = await MotionStorage.instance.listAll();
+    } catch (_) {}
+    try {
+      results = await TestResultStorage.instance.listAll();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _motions = motions;
+      _results = results;
+      _loadingData = false;
+    });
   }
 
-  String _getInitials(String name) {
-    final parts = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty)
-        .toList();
+  // ---------------------------------------------------------------------
+  // Data helpers
+  // ---------------------------------------------------------------------
 
-    if (parts.isEmpty) return '?';
+  List<SavedMotion> _motionsFor(Patient p) => _motions.where((m) => m.patientId == p.id).toList()
+    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-    if (parts.length == 1) {
-      return parts.first[0].toUpperCase();
+  List<StrengthTestResult> _resultsFor(Patient p) => _results.where((r) => r.patientId == p.id).toList()
+    ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+
+  DateTime? _lastActivity(Patient p) {
+    DateTime? last = p.lastSessionAt;
+    for (final m in _motions) {
+      if (m.patientId == p.id && (last == null || m.createdAt.isAfter(last))) last = m.createdAt;
     }
+    for (final r in _results) {
+      if (r.patientId == p.id && (last == null || r.startedAt.isAfter(last))) last = r.startedAt;
+    }
+    return last;
+  }
 
+  List<Patient> _visible(List<Patient> all) {
+    final q = _query.trim().toLowerCase();
+    var list = all.where((p) {
+      if (q.isEmpty) return true;
+      return p.name.toLowerCase().contains(q) ||
+          p.code.toLowerCase().contains(q) ||
+          p.phone.toLowerCase().contains(q) ||
+          p.condition.toLowerCase().contains(q);
+    }).toList();
+    switch (_listTab) {
+      case _ListTab.recent:
+        list = list.where((p) => _lastActivity(p) != null).toList()
+          ..sort((a, b) => _lastActivity(b)!.compareTo(_lastActivity(a)!));
+        break;
+      case _ListTab.all:
+        list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        break;
+      case _ListTab.favourites:
+        list = list.where((p) => p.favourite).toList()
+          ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        break;
+    }
+    return list;
+  }
+
+  Patient? _selected(List<Patient> all) {
+    for (final p in all) {
+      if (p.id == _selectedId) return p;
+    }
+    return null;
+  }
+
+  static String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
-  // ---------------------------------------------------------
-  // ADD PATIENT
-  // ---------------------------------------------------------
+  static const _avatarColors = [
+    AppColors.primary,
+    Color(0xFF14B8A6),
+    Color(0xFF7C5CDB),
+    Color(0xFFF08A24),
+    Color(0xFFE0477F),
+    Color(0xFF2CA4C9),
+  ];
 
-  Future<void> _addPatient() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const AddPatientScreen(),
-      ),
-    );
+  static Color _avatarColor(String id) => _avatarColors[id.hashCode.abs() % _avatarColors.length];
 
-    if (mounted) {
-      setState(() {});
-    }
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
   }
 
-  // ---------------------------------------------------------
-  // DELETE PATIENT
-  // ---------------------------------------------------------
+  // ---------------------------------------------------------------------
+  // Actions
+  // ---------------------------------------------------------------------
 
-  Future<void> _deletePatient(Patient patient) async {
-    final shouldDelete = await showDialog<bool>(
+  void _select(Patient p) {
+    setState(() {
+      _selectedId = p.id;
+      _profileTab = _ProfileTab.overview;
+      _notes.text = p.notes;
+      _showProfileOnNarrow = true;
+    });
+  }
+
+  Future<void> _toggleFavourite(Patient p) async {
+    await PatientStore.instance.updatePatient(p.copyWith(favourite: !p.favourite));
+  }
+
+  Future<void> _startSession(Patient p) async {
+    final updated = p.copyWith(lastSessionAt: DateTime.now());
+    await PatientStore.instance.updatePatient(updated);
+    PatientStore.instance.setActivePatient(updated);
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BluetoothScreen(
+          therapistName: widget.therapistName,
+          selectedSystem: widget.selectedSystem,
+          patientName: updated.name,
+          patientId: updated.id,
+        ),
+      ),
+    );
+    if (mounted) _loadActivity();
+  }
+
+  Future<void> _delete(Patient p) async {
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-        ),
-        title: const Text(
-          'Delete Patient?',
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            color: darkBlue,
-          ),
-        ),
-        content: Text(
-          'Are you sure you want to delete ${patient.name}?',
-        ),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete patient?'),
+        content: Text('${p.name} and their strength test results will be removed. '
+            'Recorded motions are kept but no longer linked to this patient.'),
         actions: [
-          TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () =>
-                Navigator.pop(dialogContext, true),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete'),
           ),
         ],
       ),
     );
+    if (ok != true) return;
+    await PatientStore.instance.deletePatient(p.id);
+    if (!mounted) return;
+    setState(() {
+      _selectedId = null;
+      _showProfileOnNarrow = false;
+    });
+    _loadActivity();
+    _snack('${p.name} deleted');
+  }
 
-    if (shouldDelete == true) {
-      await PatientStore.instance.deletePatient(patient.id);
+  Future<void> _saveNotes(Patient p) async {
+    await PatientStore.instance.updatePatient(p.copyWith(notes: _notes.text.trim()));
+    if (mounted) _snack('Notes saved');
+  }
 
+  Future<void> _openEditor({Patient? existing}) async {
+    final saved = await showDialog<Patient>(
+      context: context,
+      builder: (_) => _PatientEditorDialog(existing: existing),
+    );
+    if (saved == null) return;
+    if (existing == null) {
+      await PatientStore.instance.addPatient(saved);
       if (!mounted) return;
-
-      if (selectedPatientId == patient.id) {
-        setState(() {
-          selectedPatientId = null;
-        });
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${patient.name} deleted'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      setState(() => _listTab = _ListTab.all);
+      _select(saved);
+      _snack('${saved.name} added');
+    } else {
+      await PatientStore.instance.updatePatient(saved);
+      if (mounted) _snack('Profile updated');
     }
   }
 
-  // ---------------------------------------------------------
-  // CONTINUE TO BLUETOOTH
-  // ---------------------------------------------------------
-
-  void _continueWithPatient(List<Patient> patients) {
-    if (selectedPatientId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a patient to continue.'),
-        ),
-      );
-      return;
+  Future<void> _exportReport(Patient p) async {
+    final motions = _motionsFor(p);
+    final results = _resultsFor(p);
+    final b = StringBuffer()
+      ..writeln('Therabot patient report')
+      ..writeln('Anthera Dynamics')
+      ..writeln()
+      ..writeln('Patient,${_csv(p.name)}')
+      ..writeln('Patient ID,${p.code}')
+      ..writeln('Age,${_csv(p.age)}')
+      ..writeln('Gender,${_csv(p.gender)}')
+      ..writeln('Condition,${_csv(p.condition)}')
+      ..writeln('Affected side,${_csv(p.affectedSide)}')
+      ..writeln('Phase,${_csv(p.phase)}')
+      ..writeln('Goals,${_csv(p.goals)}')
+      ..writeln('Therapist,${_csv(widget.therapistName)}')
+      ..writeln('Generated,${_dateTime.format(DateTime.now())}')
+      ..writeln()
+      ..writeln('Strength tests')
+      ..writeln('Date,Type,Duration (s),Peak (kg),Mean (kg),Completed');
+    for (final r in results) {
+      final mean = r.channels.isEmpty ? 0 : r.channels.map((c) => c.meanKg).reduce((a, c) => a + c) / r.channels.length;
+      b.writeln('${_dateTime.format(r.startedAt)},${r.type.label},${r.duration.inSeconds},'
+          '${r.peakKg.toStringAsFixed(2)},${mean.toStringAsFixed(2)},${r.completed ? 'yes' : 'no'}');
     }
+    b
+      ..writeln()
+      ..writeln('Recorded motions')
+      ..writeln('Date,Name,Samples');
+    for (final m in motions) {
+      b.writeln('${_dateTime.format(m.createdAt)},${_csv(m.name)},${m.sampleCount}');
+    }
+    if (p.notes.isNotEmpty) {
+      b
+        ..writeln()
+        ..writeln('Notes,${_csv(p.notes)}');
+    }
+    try {
+      final dir = await getTemporaryDirectory();
+      final safe = p.name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
+      final file = File('${dir.path}/Therabot_report_${safe}_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv');
+      await file.writeAsString(b.toString());
+      await SharePlus.instance.share(ShareParams(
+        files: [XFile(file.path)],
+        subject: 'Therabot report - ${p.name}',
+        text: 'Therabot patient report for ${p.name}',
+      ));
+    } catch (e) {
+      if (mounted) _snack('Could not export report: $e');
+    }
+  }
 
-    final matchingPatients = patients.where(
-      (patient) => patient.id == selectedPatientId,
+  static String _csv(String v) => v.contains(RegExp(r'[,"\n]')) ? '"${v.replaceAll('"', '""')}"' : v;
+
+  void _openSettings() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => _SettingsDialog(
+        therapistName: widget.therapistName,
+        system: widget.selectedSystem,
+        onClearData: () {
+          Navigator.pop(ctx);
+          Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const ClearDataScreen()))
+              .then((_) => _loadActivity());
+        },
+      ),
     );
+  }
 
-    if (matchingPatients.isEmpty) {
-      setState(() {
-        selectedPatientId = null;
-      });
-      return;
-    }
+  // ---------------------------------------------------------------------
+  // Build
+  // ---------------------------------------------------------------------
 
-    final selectedPatient = matchingPatients.first;
-
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => BluetoothScreen(
-          therapistName: widget.therapistName,
-          selectedSystem: widget.selectedSystem,
-          patientName: selectedPatient.name,
-          patientId: selectedPatient.id,
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: ValueListenableBuilder<List<Patient>>(
+          valueListenable: PatientStore.instance.patients,
+          builder: (context, all, _) {
+            final selected = _selected(all);
+            return LayoutBuilder(builder: (context, c) {
+              final wide = c.maxWidth >= 980;
+              return Column(
+                children: [
+                  _header(all.length, wide),
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(wide ? 24 : 14, 4, wide ? 24 : 14, wide ? 20 : 12),
+                      child: wide
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SizedBox(width: 400, child: _listPane(all)),
+                                const SizedBox(width: 20),
+                                Expanded(child: selected == null ? _emptyProfile(all.isEmpty) : _profile(selected)),
+                              ],
+                            )
+                          : (selected != null && _showProfileOnNarrow)
+                              ? _profile(selected, onBack: () => setState(() => _showProfileOnNarrow = false))
+                              : _listPane(all),
+                    ),
+                  ),
+                ],
+              );
+            });
+          },
         ),
       ),
     );
   }
 
-  // ---------------------------------------------------------
-  // SCROLL TO PATIENTS
-  // ---------------------------------------------------------
-
-  void _scrollToPatients() {
-    final targetContext = patientListKey.currentContext;
-
-    if (targetContext != null) {
-      Scrollable.ensureVisible(
-        targetContext,
-        duration: const Duration(milliseconds: 450),
-        curve: Curves.easeInOut,
-        alignment: 0.05,
-      );
-    }
-  }
-
-  // ---------------------------------------------------------
-  // LOGO
-  // ---------------------------------------------------------
-
-  Widget _buildLogo() {
-  return Image.asset(
-    'assets/anthera_logo.png',
-    width: 110,
-    height: 30,
-    fit: BoxFit.contain,
-    alignment: Alignment.centerLeft,
-    errorBuilder: (_, __, ___) {
-      return const Text(
-        'ANTHERA\nDYNAMICS',
-        style: TextStyle(
-          color: darkBlue,
-          fontSize: 22,
-          fontWeight: FontWeight.w900,
-          height: 1.05,
-          letterSpacing: 1.2,
-        ),
-      );
-    },
-  );
-}
-
-  // ---------------------------------------------------------
-  // HEADER
-  // ---------------------------------------------------------
-
-  Widget _buildHeader() {
+  Widget _header(int count, bool wide) {
+    final h = DateTime.now().hour;
+    final hello = h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+      padding: EdgeInsets.fromLTRB(wide ? 24 : 14, 14, wide ? 24 : 14, 14),
       child: Row(
         children: [
-          const TherabotBrand(logoHeight: 26),
+          const TherabotBrand(logoHeight: 24),
+          if (wide) ...[
+            const SizedBox(width: 22),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$hello, ${widget.therapistName}',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                Text('${DateFormat('EEEE, d MMMM').format(DateTime.now())}  ·  $count patients',
+                    style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+              ],
+            ),
+          ],
           const Spacer(),
-          _headerIcon(
-            Icons.notifications_none_rounded,
-            onTap: () {},
-            showDot: true,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.precision_manufacturing_outlined, size: 16, color: AppColors.primary),
+                const SizedBox(width: 6),
+                Text(widget.selectedSystem,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary)),
+              ],
+            ),
           ),
           const SizedBox(width: 10),
-          _headerIcon(
-            Icons.person_outline_rounded,
-            onTap: () {},
-          ),
+          _roundIcon(Icons.settings_outlined, 'Settings', _openSettings),
         ],
       ),
     );
   }
 
-  /// Photo hero with the greeting and today's numbers.
-  Widget _buildHero(int patientCount, {required bool wide}) {
-    final hour = DateTime.now().hour;
-    final greeting = hour < 12
-        ? 'Good morning'
-        : (hour < 17 ? 'Good afternoon' : 'Good evening');
-    final now = DateTime.now();
-
-    Widget stat(IconData icon, String value, String label, Color color) {
-      return Expanded(
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: color, size: 18),
-            ),
-            const SizedBox(width: 9),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.ink,
-                      fontSize: 17,
-                      height: 1.1,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 11, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            ),
-          ],
+  Widget _roundIcon(IconData icon, String tip, VoidCallback onTap) {
+    return Tooltip(
+      message: tip,
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(),
+        elevation: 0,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: AppShadows.card),
+            child: Icon(icon, color: AppColors.inkSoft, size: 21),
+          ),
         ),
-      );
-    }
+      ),
+    );
+  }
 
-    Widget divider() => Container(
-          width: 1,
-          height: 30,
-          margin: const EdgeInsets.symmetric(horizontal: 10),
-          color: AppColors.divider,
-        );
+  // ---------------------------------------------------------------------
+  // Left: patient list
+  // ---------------------------------------------------------------------
 
+  Widget _listPane(List<Patient> all) {
+    final visible = _visible(all);
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadii.xl),
-        border: Border.all(color: AppColors.border),
         boxShadow: AppShadows.card,
       ),
-      clipBehavior: Clip.antiAlias,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: wide ? 200 : 168,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: FractionallySizedBox(
-                    widthFactor: wide ? 0.55 : 0.62,
-                    heightFactor: 1,
-                    child: Image.asset(
-                      'assets/therabot_standard.jpg',
-                      fit: BoxFit.cover,
-                      alignment: const Alignment(0.55, -0.3),
-                    ),
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: const [
-                        Colors.white,
-                        Colors.white,
-                        Color(0xD9FFFFFF),
-                        Color(0x00FFFFFF),
-                      ],
-                      stops: wide ? const [0, 0.47, 0.62, 0.85] : const [0, 0.33, 0.5, 0.78],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '$greeting,',
-                        style: const TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: wide ? 420 : 190),
-                        child: Text(
-                          widget.therapistName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.ink,
-                            fontSize: wide ? 32 : 26,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.8,
-                            height: 1.15,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(8, 5, 12, 5),
-                        decoration: BoxDecoration(
-                          color: AppColors.primarySoft,
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.precision_manufacturing_outlined, size: 15, color: AppColors.primary),
-                            const SizedBox(width: 6),
-                            Text(
-                              widget.selectedSystem,
-                              style: const TextStyle(
-                                color: AppColors.primary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            decoration: const BoxDecoration(
-              color: Color(0xFFF9FBFE),
-              border: Border(top: BorderSide(color: AppColors.divider)),
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 16, 0),
             child: Row(
               children: [
-                stat(Icons.groups_rounded, '$patientCount', 'Patients', AppColors.primary),
-                divider(),
-                stat(Icons.check_circle_outline_rounded, selectedPatientId == null ? '0' : '1', 'Selected',
-                    AppColors.success),
-                divider(),
-                stat(Icons.calendar_month_rounded, '${now.day} ${_monthName(now.month)}', 'Today',
-                    const Color(0xFF6D5BD0)),
+                const Text('Patients',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.3)),
+                const SizedBox(width: 8),
+                _countBadge(all.length),
+                const Spacer(),
+                FilledButton.icon(
+                  onPressed: () => _openEditor(),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add Patient'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+                    textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, fontSize: 13.5),
+                  ),
+                ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _headerIcon(
-    IconData icon, {
-    required VoidCallback onTap,
-    bool showDot = false,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadii.md),
-      child: Stack(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(AppRadii.md),
-              border: Border.all(color: AppColors.border),
-              boxShadow: AppShadows.card,
-            ),
-            child: Icon(icon, color: AppColors.inkSoft, size: 22),
-          ),
-          if (showDot)
-            Positioned(
-              right: 10,
-              top: 10,
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: AppColors.danger,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 1.5),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: TextField(
+              controller: _search,
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: 'Search name, ID, phone or condition',
+                prefixIcon: const Icon(Icons.search_rounded, color: AppColors.muted),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () => setState(() {
+                          _search.clear();
+                          _query = '';
+                        }),
+                      ),
+                isDense: true,
+                filled: true,
+                fillColor: AppColors.surfaceMuted,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                  borderSide: const BorderSide(color: AppColors.border),
                 ),
               ),
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _Segmented<_ListTab>(
+              value: _listTab,
+              items: const {
+                _ListTab.recent: 'Recent',
+                _ListTab.all: 'All',
+                _ListTab.favourites: 'Favourites',
+              },
+              onChanged: (t) => setState(() => _listTab = t),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: visible.isEmpty
+                ? _listEmpty(all.isEmpty)
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 14),
+                    itemCount: visible.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 4),
+                    itemBuilder: (_, i) => _patientRow(visible[i]),
+                  ),
+          ),
         ],
       ),
     );
   }
 
-  // ---------------------------------------------------------
-  // SEARCH
-  // ---------------------------------------------------------
+  Widget _countBadge(int n) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(AppRadii.pill)),
+        child: Text('$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary)),
+      );
 
-  Widget _buildSearchField() {
-    return Container(
-      height: 54,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadii.md),
-        border: Border.all(color: AppColors.border),
-        boxShadow: AppShadows.card,
-      ),
-      child: TextField(
-        controller: searchController,
-        onChanged: (value) {
-          setState(() {
-            searchQuery = value;
-          });
-        },
-        decoration: InputDecoration(
-          hintText: 'Search patient by name or ID',
-          hintStyle: const TextStyle(color: AppColors.faint, fontSize: 14.5),
-          prefixIcon: const Icon(Icons.search_rounded, size: 24, color: AppColors.primary),
-          suffixIcon: searchQuery.isNotEmpty
-              ? IconButton(
-                  onPressed: () {
-                    searchController.clear();
-                    setState(() {
-                      searchQuery = '';
-                    });
-                  },
-                  icon: const Icon(Icons.close_rounded),
-                )
-              : const Icon(Icons.tune_rounded, color: AppColors.muted),
-          filled: false,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 16),
-        ),
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------
-  // QUICK ACTION CARDS
-  // ---------------------------------------------------------
-
-  Widget _buildActionCard({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-    bool highlighted = false,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: highlighted ? AppColors.buttonGradient : null,
-        color: highlighted ? null : Colors.white,
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: highlighted ? Colors.transparent : AppColors.border),
-        boxShadow: highlighted ? AppShadows.raised : AppShadows.card,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadii.lg),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(13),
-                    color: highlighted ? Colors.white.withOpacity(0.18) : AppColors.primarySoft,
-                  ),
-                  child: Icon(icon, color: highlighted ? Colors.white : AppColors.primary, size: 23),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: highlighted ? Colors.white : AppColors.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          height: 1.2,
-                          color: highlighted ? Colors.white.withOpacity(0.8) : AppColors.muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _notConnected(String name) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$name is not connected to this screen yet.'),
-      ),
-    );
-  }
-
-  Widget _shortcut({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    bool highlighted = false,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadii.md),
+  Widget _listEmpty(bool noPatients) {
+    final (icon, title, sub) = noPatients
+        ? (Icons.person_add_alt_1_rounded, 'No patients yet', 'Add your first patient to get started.')
+        : switch (_listTab) {
+            _ListTab.recent => (Icons.history_rounded, 'No recent sessions', 'Patients you treat will appear here.'),
+            _ListTab.favourites => (Icons.star_outline_rounded, 'No favourites', 'Tap the star on a patient to pin them here.'),
+            _ListTab.all => (Icons.search_off_rounded, 'No matches', 'Try a different name or ID.'),
+          };
+    return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.all(24),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                gradient: highlighted ? AppColors.buttonGradient : null,
-                color: highlighted ? null : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: highlighted ? null : Border.all(color: AppColors.border),
-                boxShadow: highlighted ? AppShadows.raised : AppShadows.card,
-              ),
-              child: Icon(icon, color: highlighted ? Colors.white : AppColors.primary, size: 26),
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(AppRadii.lg)),
+              child: Icon(icon, color: AppColors.primary, size: 28),
             ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.inkSoft,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
+            const SizedBox(height: 12),
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink)),
+            const SizedBox(height: 4),
+            Text(sub, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+            if (noPatients) ...[
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: () => _openEditor(),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add Patient'),
               ),
-            ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildQuickActions({bool wide = false}) {
-    if (wide) {
-      return Row(
-        children: [
-          Expanded(
-            child: _buildActionCard(
-              icon: Icons.groups_rounded,
-              title: 'Patients',
-              subtitle: 'View & manage patients',
-              highlighted: true,
-              onTap: _scrollToPatients,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _buildActionCard(
-              icon: Icons.person_add_alt_1_rounded,
-              title: 'New Patient',
-              subtitle: 'Register a patient',
-              onTap: _addPatient,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _buildActionCard(
-              icon: Icons.history_rounded,
-              title: 'Session History',
-              subtitle: 'Past sessions & reports',
-              onTap: () => _notConnected('Session History'),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _buildActionCard(
-              icon: Icons.bar_chart_rounded,
-              title: 'Analytics',
-              subtitle: 'Therapy & progress insights',
-              onTap: () => _notConnected('Analytics'),
-            ),
-          ),
-        ],
-      );
-    }
-    return Row(
-      children: [
-        Expanded(
-          child: _shortcut(
-            icon: Icons.groups_rounded,
-            label: 'Patients',
-            highlighted: true,
-            onTap: _scrollToPatients,
-          ),
-        ),
-        Expanded(
-          child: _shortcut(
-            icon: Icons.person_add_alt_1_rounded,
-            label: 'New Patient',
-            onTap: _addPatient,
-          ),
-        ),
-        Expanded(
-          child: _shortcut(
-            icon: Icons.history_rounded,
-            label: 'History',
-            onTap: () => _notConnected('Session History'),
-          ),
-        ),
-        Expanded(
-          child: _shortcut(
-            icon: Icons.bar_chart_rounded,
-            label: 'Analytics',
-            onTap: () => _notConnected('Analytics'),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ---------------------------------------------------------
-  // TODAY'S OVERVIEW
-  // ---------------------------------------------------------
-
-  String _monthName(int month) {
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-
-    return months[month - 1];
-  }
-
-  // ---------------------------------------------------------
-  // PATIENT CARD
-  // ---------------------------------------------------------
-
-  Widget _buildPatientCard(Patient patient) {
-    final isSelected = selectedPatientId == patient.id;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            selectedPatientId = patient.id;
-          });
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-          decoration: BoxDecoration(
-            color: isSelected ? AppColors.primarySoft : Colors.white,
-            borderRadius: BorderRadius.circular(AppRadii.lg),
-            border: Border.all(
-              color: isSelected ? AppColors.primary : AppColors.border,
-              width: isSelected ? 1.6 : 1,
-            ),
-            boxShadow: isSelected ? AppShadows.raised : AppShadows.card,
-          ),
+  Widget _patientRow(Patient p) {
+    final selected = p.id == _selectedId;
+    final last = _lastActivity(p);
+    final color = _avatarColor(p.id);
+    final sub = [p.code, if (p.condition.isNotEmpty) p.condition].join('  ·  ');
+    return Material(
+      color: selected ? AppColors.primarySoft : Colors.transparent,
+      borderRadius: BorderRadius.circular(AppRadii.md),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        onTap: () => _select(p),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
           child: Row(
             children: [
-              Container(
-                width: 50,
-                height: 50,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: isSelected
-                      ? AppColors.buttonGradient
-                      : const LinearGradient(colors: [Color(0xFFE6F1FE), Color(0xFFD3E6FC)]),
-                ),
-                child: Text(
-                  _getInitials(patient.name),
-                  style: TextStyle(
-                    color: isSelected ? Colors.white : AppColors.primary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 13),
+              _Avatar(initials: _initials(p.name), color: color, size: 44),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      patient.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.ink,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'ID ${patient.id}  •  ${patient.age} yrs  •  ${patient.gender}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.muted, fontSize: 12.5, fontWeight: FontWeight.w500),
-                    ),
+                    Text(p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                    const SizedBox(height: 2),
+                    Text(sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: AppColors.muted)),
                   ],
                 ),
               ),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: Icon(
-                  isSelected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                  key: ValueKey(isSelected),
-                  color: isSelected ? AppColors.primary : AppColors.faint,
-                  size: 24,
-                ),
-              ),
-              PopupMenuButton<String>(
-                padding: EdgeInsets.zero,
-                icon: const Icon(Icons.more_vert, color: AppColors.muted),
-                onSelected: (value) {
-                  if (value == 'delete') {
-                    _deletePatient(patient);
-                  }
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        Icon(Icons.delete_outline, color: AppColors.danger),
-                        SizedBox(width: 8),
-                        Text('Delete', style: TextStyle(color: AppColors.danger)),
-                      ],
-                    ),
-                  ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  const Text('Last session', style: TextStyle(fontSize: 10.5, color: AppColors.faint)),
+                  Text(last == null ? 'None yet' : _short.format(last),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
                 ],
+              ),
+              IconButton(
+                tooltip: p.favourite ? 'Remove from favourites' : 'Add to favourites',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _toggleFavourite(p),
+                icon: Icon(p.favourite ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: p.favourite ? const Color(0xFFF5A524) : AppColors.faint, size: 22),
               ),
             ],
           ),
@@ -850,251 +624,1096 @@ class _PatientsScreenState extends State<PatientsScreen> {
     );
   }
 
-  // ---------------------------------------------------------
-  // PATIENT LIST
-  // ---------------------------------------------------------
+  // ---------------------------------------------------------------------
+  // Right: profile
+  // ---------------------------------------------------------------------
 
-  Widget _buildPatientList(List<Patient> patients) {
-    final filtered = _filteredPatients(patients);
+  Widget _emptyProfile(bool noPatients) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        boxShadow: AppShadows.card,
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset('assets/therabot-product.png', height: 190),
+            const SizedBox(height: 10),
+            Text(noPatients ? 'Welcome to Therabot' : 'Select a patient',
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+            const SizedBox(height: 6),
+            Text(
+              noPatients
+                  ? 'Add a patient to see their profile, history and progress.'
+                  : 'Pick a patient from the list to see their profile and start a session.',
+              style: const TextStyle(fontSize: 14, color: AppColors.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
+  Widget _profile(Patient p, {VoidCallback? onBack}) {
+    final motions = _motionsFor(p);
+    final results = _resultsFor(p);
     return Column(
-      key: patientListKey,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _profileHeader(p, onBack: onBack),
+        const SizedBox(height: 14),
         Row(
           children: [
-            const Expanded(
-              child: Text(
-                'Your Patients',
-                style: TextStyle(
-                  color: AppColors.ink,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                ),
-              ),
-            ),
-
-            TextButton.icon(
-              onPressed: _addPatient,
-              icon: const Icon(
-                Icons.add,
-                size: 18,
-              ),
-              label: const Text('Add New'),
-              style: TextButton.styleFrom(
-                foregroundColor: primaryBlue,
+            SizedBox(
+              width: 520,
+              child: _Segmented<_ProfileTab>(
+                value: _profileTab,
+                items: const {
+                  _ProfileTab.overview: 'Overview',
+                  _ProfileTab.history: 'History',
+                  _ProfileTab.assessments: 'Assessments',
+                  _ProfileTab.notes: 'Notes',
+                },
+                onChanged: (t) => setState(() => _profileTab = t),
               ),
             ),
           ],
         ),
-
-        Text(
-          '${filtered.length} patient${filtered.length == 1 ? '' : 's'} available',
-          style: const TextStyle(
-            color: Color(0xFF72849A),
-            fontSize: 12,
-          ),
-        ),
-
-        const SizedBox(height: 12),
-        _buildSearchField(),
         const SizedBox(height: 14),
-        if (filtered.isEmpty)
-          _buildEmptyState()
-        else
-          LayoutBuilder(
-            builder: (context, c) {
-              if (c.maxWidth < 700) {
-                return Column(children: filtered.map(_buildPatientCard).toList());
-              }
-              final w = (c.maxWidth - 12) / 2;
-              return Wrap(
-                spacing: 12,
-                children: [
-                  for (final p in filtered) SizedBox(width: w, child: _buildPatientCard(p)),
-                ],
-              );
-            },
-          ),
+        Expanded(
+          child: _loadingData
+              ? const Center(child: CircularProgressIndicator())
+              : switch (_profileTab) {
+                  _ProfileTab.overview => _overview(p, motions, results),
+                  _ProfileTab.history => _history(motions, results),
+                  _ProfileTab.assessments => _assessments(results),
+                  _ProfileTab.notes => _notesTab(p),
+                },
+        ),
       ],
     );
   }
 
-  // ---------------------------------------------------------
-  // EMPTY STATE
-  // ---------------------------------------------------------
-
-  Widget _buildEmptyState() {
+  Widget _profileHeader(Patient p, {VoidCallback? onBack}) {
+    final chips = <(IconData, String)>[
+      (Icons.badge_outlined, p.code),
+      if (p.age.isNotEmpty) (Icons.cake_outlined, '${p.age} years'),
+      if (p.gender.isNotEmpty) (Icons.person_outline_rounded, p.gender),
+      if (p.phone.isNotEmpty) (Icons.phone_outlined, p.phone),
+    ];
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        vertical: 35,
-        horizontal: 20,
-      ),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppColors.border,
-        ),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: AppColors.primarySoft,
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: const Icon(
-              Icons.people_outline_rounded,
-              size: 38,
-              color: AppColors.primary,
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          const Text(
-            'No Patients Found',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: darkBlue,
-            ),
-          ),
-
-          const SizedBox(height: 6),
-
-          Text(
-            searchQuery.isEmpty
-                ? 'Add a patient to start a rehabilitation session.'
-                : 'Try another name, ID or phone number.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFF72849A),
-              fontSize: 12,
-            ),
-          ),
-
-          if (searchQuery.isEmpty) ...[
-            const SizedBox(height: 16),
-
-            ElevatedButton.icon(
-              onPressed: _addPatient,
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Add Patient'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryBlue,
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------
-  // BOTTOM ACTION BUTTONS
-  // ---------------------------------------------------------
-
-  Widget _buildBottomAction(List<Patient> patients) {
-    final hasSelection = selectedPatientId != null;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: const Border(top: BorderSide(color: AppColors.border)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.navy.withOpacity(0.06),
-            blurRadius: 18,
-            offset: const Offset(0, -6),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        gradient: const LinearGradient(colors: [Colors.white, Color(0xFFF1F7FE)]),
+        boxShadow: AppShadows.card,
       ),
       child: Row(
         children: [
+          if (onBack != null) ...[
+            IconButton(onPressed: onBack, icon: const Icon(Icons.arrow_back_rounded)),
+            const SizedBox(width: 4),
+          ],
+          _Avatar(initials: _initials(p.name), color: _avatarColor(p.id), size: 72),
+          const SizedBox(width: 18),
           Expanded(
-            flex: 2,
-            child: OutlinedButton.icon(
-              onPressed: _addPatient,
-              icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
-              label: const Text('Add Patient'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.primary,
-                side: const BorderSide(color: AppColors.border, width: 1.3),
-                minimumSize: const Size(0, 54),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.5)),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Favourite',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _toggleFavourite(p),
+                      icon: Icon(p.favourite ? Icons.star_rounded : Icons.star_outline_rounded,
+                          color: p.favourite ? const Color(0xFFF5A524) : AppColors.faint),
+                    ),
+                  ],
+                ),
+                if (p.condition.isNotEmpty || p.affectedSide.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      [
+                        if (p.condition.isNotEmpty) p.condition,
+                        if (p.affectedSide.isNotEmpty) '${p.affectedSide} side',
+                      ].join('  ·  '),
+                      style: const TextStyle(fontSize: 14, color: AppColors.inkSoft, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [for (final (icon, text) in chips) _InfoChip(icon: icon, text: text)],
+                ),
+              ],
             ),
           ),
           const SizedBox(width: 12),
-          Expanded(
-            flex: 3,
-            child: GradientButton(
-              label: 'Continue',
-              icon: Icons.arrow_forward_rounded,
-              onPressed: hasSelection ? () => _continueWithPatient(patients) : null,
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _openEditor(existing: p),
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    label: const Text('Edit'),
+                    style: _outlined,
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => _exportReport(p),
+                    icon: const Icon(Icons.ios_share_rounded, size: 17),
+                    label: const Text('Export'),
+                    style: _outlined,
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'More',
+                    icon: const Icon(Icons.more_vert_rounded, color: AppColors.muted),
+                    onSelected: (v) {
+                      if (v == 'delete') _delete(p);
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Row(children: [
+                          Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+                          SizedBox(width: 8),
+                          Text('Delete patient'),
+                        ]),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                onPressed: () => _startSession(p),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('Start New Session'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+                  textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  // ---------------------------------------------------------
-  // MAIN SCREEN
-  // ---------------------------------------------------------
+  static final ButtonStyle _outlined = OutlinedButton.styleFrom(
+    foregroundColor: AppColors.primary,
+    side: const BorderSide(color: AppColors.border),
+    backgroundColor: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, fontSize: 13.5),
+  );
+
+  // ----- Overview -----
+
+  Widget _overview(Patient p, List<SavedMotion> motions, List<StrengthTestResult> results) {
+    final last = _lastActivity(p);
+    final best = results.isEmpty ? null : results.map((r) => r.peakKg).reduce(math.max);
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        Row(
+          children: [
+            Expanded(
+                child: _StatTile(
+                    icon: Icons.gesture_rounded,
+                    color: AppColors.primary,
+                    value: '${motions.length}',
+                    label: 'Motions recorded')),
+            const SizedBox(width: 14),
+            Expanded(
+                child: _StatTile(
+                    icon: Icons.fitness_center_rounded,
+                    color: const Color(0xFF7C5CDB),
+                    value: '${results.length}',
+                    label: 'Strength tests')),
+            const SizedBox(width: 14),
+            Expanded(
+                child: _StatTile(
+                    icon: Icons.trending_up_rounded,
+                    color: AppColors.mint,
+                    value: best == null ? '–' : '${best.toStringAsFixed(1)} kg',
+                    label: 'Best peak force')),
+            const SizedBox(width: 14),
+            Expanded(
+                child: _StatTile(
+                    icon: Icons.event_available_rounded,
+                    color: const Color(0xFFF08A24),
+                    value: last == null ? '–' : _short.format(last),
+                    label: 'Last session')),
+          ],
+        ),
+        const SizedBox(height: 14),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 5,
+                child: _Panel(
+                  title: 'Clinical profile',
+                  action: TextButton(onPressed: () => _openEditor(existing: p), child: const Text('Edit')),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Primary goals',
+                          style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      Text(p.goals.isEmpty ? 'No goals set yet. Tap Edit to add them.' : p.goals,
+                          style: TextStyle(
+                              fontSize: 14,
+                              height: 1.45,
+                              color: p.goals.isEmpty ? AppColors.faint : AppColors.ink)),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(child: _kv('Affected side', p.affectedSide)),
+                          Expanded(child: _kv('Phase', p.phase)),
+                          Expanded(child: _kv('Patient since', p.createdAt == null ? '' : _day.format(p.createdAt!))),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                flex: 6,
+                child: _Panel(
+                  title: 'Peak force progress',
+                  action: TextButton(
+                    onPressed: () => setState(() => _profileTab = _ProfileTab.assessments),
+                    child: const Text('View progress'),
+                  ),
+                  child: SizedBox(height: 170, child: _ProgressChart(results: results.reversed.toList())),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        _Panel(
+          title: 'Recent activity',
+          action: TextButton(
+            onPressed: () => setState(() => _profileTab = _ProfileTab.history),
+            child: const Text('See all'),
+          ),
+          child: _activityList(motions, results, limit: 3),
+        ),
+      ],
+    );
+  }
+
+  Widget _kv(String k, String v) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(k, style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 3),
+          Text(v.isEmpty ? '–' : v,
+              style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
+        ],
+      );
+
+  // ----- History -----
+
+  Widget _history(List<SavedMotion> motions, List<StrengthTestResult> results) {
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        _Panel(
+          title: 'Session history',
+          child: _activityList(motions, results),
+        ),
+      ],
+    );
+  }
+
+  Widget _activityList(List<SavedMotion> motions, List<StrengthTestResult> results, {int? limit}) {
+    final items = <(DateTime, IconData, Color, String, String)>[
+      for (final m in motions)
+        (m.createdAt, Icons.gesture_rounded, AppColors.primary, 'Recorded motion · ${m.name}', '${m.sampleCount} samples'),
+      for (final r in results)
+        (
+          r.startedAt,
+          Icons.fitness_center_rounded,
+          _typeColor(r.type),
+          '${r.type.label} strength test',
+          'Peak ${r.peakKg.toStringAsFixed(1)} kg · ${_dur(r.duration)}${r.completed ? '' : ' · stopped early'}',
+        ),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+    final shown = limit == null ? items : items.take(limit).toList();
+    if (shown.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 18),
+        child: Text('No sessions yet. Motions and strength tests recorded for this patient will appear here.',
+            style: TextStyle(color: AppColors.muted, fontSize: 13.5)),
+      );
+    }
+    return Column(
+      children: [
+        for (var i = 0; i < shown.length; i++) ...[
+          if (i > 0) const Divider(height: 1, color: AppColors.divider),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: shown[i].$3.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                  ),
+                  child: Icon(shown[i].$2, color: shown[i].$3, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(shown[i].$4,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                      Text(shown[i].$5, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+                Text(_dateTime.format(shown[i].$1), style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  static Color _typeColor(StrengthTestType t) => switch (t) {
+        StrengthTestType.isometric => const Color(0xFF7C5CDB),
+        StrengthTestType.isokinetic => AppColors.mint,
+        StrengthTestType.elastic => AppColors.primary,
+      };
+
+  static String _dur(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')} min';
+
+  // ----- Assessments -----
+
+  Widget _assessments(List<StrengthTestResult> results) {
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        _Panel(
+          title: 'Peak force over time',
+          child: SizedBox(height: 220, child: _ProgressChart(results: results.reversed.toList())),
+        ),
+        const SizedBox(height: 14),
+        _Panel(
+          title: 'Strength test results',
+          child: results.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 18),
+                  child: Text('No strength tests yet. Run one from Strength Test on the dashboard.',
+                      style: TextStyle(color: AppColors.muted, fontSize: 13.5)),
+                )
+              : Column(
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Expanded(flex: 3, child: _Th('Date')),
+                          Expanded(flex: 2, child: _Th('Test')),
+                          Expanded(flex: 2, child: _Th('Duration')),
+                          Expanded(flex: 2, child: _Th('Peak')),
+                          Expanded(flex: 4, child: _Th('Per channel (peak)')),
+                          Expanded(flex: 2, child: _Th('Status')),
+                        ],
+                      ),
+                    ),
+                    for (final r in results) ...[
+                      const Divider(height: 1, color: AppColors.divider),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        child: Row(
+                          children: [
+                            Expanded(flex: 3, child: Text(_dateTime.format(r.startedAt), style: _td)),
+                            Expanded(
+                              flex: 2,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: _Tag(text: r.type.label, color: _typeColor(r.type)),
+                              ),
+                            ),
+                            Expanded(flex: 2, child: Text(_dur(r.duration), style: _td)),
+                            Expanded(
+                                flex: 2,
+                                child: Text('${r.peakKg.toStringAsFixed(1)} kg',
+                                    style: _td.copyWith(fontWeight: FontWeight.w700))),
+                            Expanded(
+                              flex: 4,
+                              child: Text(
+                                r.channels.map((c) => '${c.label} ${c.peakKg.toStringAsFixed(1)}').join('  ·  '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _td.copyWith(color: AppColors.muted),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: r.completed
+                                    ? const _Tag(text: 'Completed', color: AppColors.success)
+                                    : const _Tag(text: 'Stopped', color: AppColors.warning),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  static const TextStyle _td = TextStyle(fontSize: 13.5, color: AppColors.ink);
+
+  // ----- Notes -----
+
+  Widget _notesTab(Patient p) {
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        _Panel(
+          title: 'Therapist notes',
+          action: FilledButton(
+            onPressed: () => _saveNotes(p),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.sm)),
+              textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600),
+            ),
+            child: const Text('Save notes'),
+          ),
+          child: TextField(
+            controller: _notes,
+            minLines: 10,
+            maxLines: 18,
+            decoration: InputDecoration(
+              hintText: 'Observations, progress, pain levels, plan for next session...',
+              filled: true,
+              fillColor: AppColors.surfaceMuted,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                borderSide: const BorderSide(color: AppColors.border),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// =========================================================================
+// Small building blocks
+// =========================================================================
+
+class _Avatar extends StatelessWidget {
+  final String initials;
+  final Color color;
+  final double size;
+  const _Avatar({required this.initials, required this.color, required this.size});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: background,
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color.withOpacity(0.13)),
+      child: Text(initials,
+          style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: size * 0.34)),
+    );
+  }
+}
 
-      body: SafeArea(
-        child: ValueListenableBuilder<List<Patient>>(
-          valueListenable: PatientStore.instance.patients,
+class _InfoChip extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const _InfoChip({required this.icon, required this.text});
 
-          builder: (context, patients, _) {
-            return Column(
-              children: [
-                _buildHeader(),
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppColors.muted),
+          const SizedBox(width: 5),
+          Text(text, style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft, fontWeight: FontWeight.w500)),
+        ],
+      ),
+    );
+  }
+}
 
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final wide = constraints.maxWidth >= 900;
-                      return SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(20, 8, 20, 18),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1200),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildHero(patients.length, wide: wide),
-                                SizedBox(height: wide ? 16 : 14),
-                                _buildQuickActions(wide: wide),
-                                SizedBox(height: wide ? 24 : 18),
-                                _buildPatientList(patients),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+class _Segmented<T> extends StatelessWidget {
+  final T value;
+  final Map<T, String> items;
+  final ValueChanged<T> onChanged;
+  const _Segmented({required this.value, required this.items, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEDF2F9),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+      ),
+      child: Row(
+        children: [
+          for (final e in items.entries)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onChanged(e.key),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: e.key == value ? Colors.white : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                    boxShadow: e.key == value ? AppShadows.card : null,
+                  ),
+                  child: Text(
+                    e.value,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: e.key == value ? FontWeight.w700 : FontWeight.w500,
+                      color: e.key == value ? AppColors.primary : AppColors.muted,
+                    ),
                   ),
                 ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
-                // Fixed bottom buttons
-                _buildBottomAction(patients),
+class _StatTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String value;
+  final String label;
+  const _StatTile({required this.icon, required this.color, required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        boxShadow: AppShadows.card,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(AppRadii.md)),
+            child: Icon(icon, color: color, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
               ],
-            );
-          },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Panel extends StatelessWidget {
+  final String title;
+  final Widget? action;
+  final Widget child;
+  const _Panel({required this.title, this.action, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 14, 16, 18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 40,
+            child: Row(
+              children: [
+                Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                const Spacer(),
+                if (action != null) action!,
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _Th extends StatelessWidget {
+  final String text;
+  const _Th(this.text);
+
+  @override
+  Widget build(BuildContext context) => Text(text.toUpperCase(),
+      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.faint, letterSpacing: 0.8));
+}
+
+class _Tag extends StatelessWidget {
+  final String text;
+  final Color color;
+  const _Tag({required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(AppRadii.pill)),
+      child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+    );
+  }
+}
+
+/// Line chart of peak force per strength test, oldest to newest.
+class _ProgressChart extends StatelessWidget {
+  final List<StrengthTestResult> results;
+  const _ProgressChart({required this.results});
+
+  @override
+  Widget build(BuildContext context) {
+    if (results.length < 2) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.show_chart_rounded, color: AppColors.faint, size: 34),
+            const SizedBox(height: 8),
+            Text(
+              results.isEmpty
+                  ? 'Run strength tests to see progress here.'
+                  : 'One test so far. Progress appears after the second test.',
+              style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            ),
+          ],
+        ),
+      );
+    }
+    return CustomPaint(
+      painter: _ChartPainter(
+        values: results.map((r) => r.peakKg).toList(),
+        labels: results.map((r) => DateFormat('d MMM').format(r.startedAt)).toList(),
+      ),
+      size: Size.infinite,
+    );
+  }
+}
+
+class _ChartPainter extends CustomPainter {
+  final List<double> values;
+  final List<String> labels;
+  _ChartPainter({required this.values, required this.labels});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const left = 40.0, bottom = 24.0, top = 8.0, right = 30.0;
+    final w = size.width - left - right;
+    final h = size.height - top - bottom;
+    var maxV = values.reduce(math.max);
+    maxV = maxV <= 0 ? 1 : (maxV * 1.2);
+    final grid = Paint()
+      ..color = AppColors.divider
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 3; i++) {
+      final y = top + h * i / 3;
+      canvas.drawLine(Offset(left, y), Offset(left + w, y), grid);
+      _text(canvas, (maxV * (3 - i) / 3).toStringAsFixed(0), Offset(0, y - 7), 30, TextAlign.right);
+    }
+    Offset pt(int i) =>
+        Offset(left + (values.length == 1 ? w / 2 : w * i / (values.length - 1)), top + h * (1 - values[i] / maxV));
+    final line = Path()..moveTo(pt(0).dx, pt(0).dy);
+    for (var i = 1; i < values.length; i++) {
+      final a = pt(i - 1), b = pt(i);
+      final mx = (a.dx + b.dx) / 2;
+      line.cubicTo(mx, a.dy, mx, b.dy, b.dx, b.dy);
+    }
+    final area = Path.from(line)
+      ..lineTo(pt(values.length - 1).dx, top + h)
+      ..lineTo(pt(0).dx, top + h)
+      ..close();
+    canvas.drawPath(
+      area,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppColors.primary.withOpacity(0.18), AppColors.primary.withOpacity(0)],
+        ).createShader(Rect.fromLTWH(left, top, w, h)),
+    );
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = AppColors.primary
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round,
+    );
+    final step = math.max(1, (values.length / 6).ceil());
+    for (var i = 0; i < values.length; i++) {
+      final p = pt(i);
+      canvas.drawCircle(p, 4.5, Paint()..color = Colors.white);
+      canvas.drawCircle(
+          p,
+          4.5,
+          Paint()
+            ..color = AppColors.primary
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2);
+      if (i % step == 0 || i == values.length - 1) {
+        _text(canvas, labels[i], Offset(p.dx - 30, top + h + 6), 60, TextAlign.center);
+      }
+    }
+  }
+
+  void _text(Canvas c, String s, Offset at, double width, TextAlign align) {
+    final tp = TextPainter(
+      text: TextSpan(text: s, style: const TextStyle(fontSize: 10.5, color: AppColors.muted, fontFamily: 'Inter')),
+      textAlign: align,
+      textDirection: TextDirection.ltr,
+    )..layout(minWidth: width, maxWidth: width);
+    tp.paint(c, at);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ChartPainter old) => old.values != values;
+}
+
+// =========================================================================
+// Add / edit patient dialog
+// =========================================================================
+
+class _PatientEditorDialog extends StatefulWidget {
+  final Patient? existing;
+  const _PatientEditorDialog({this.existing});
+
+  @override
+  State<_PatientEditorDialog> createState() => _PatientEditorDialogState();
+}
+
+class _PatientEditorDialogState extends State<_PatientEditorDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.existing?.name ?? '');
+  late final _age = TextEditingController(text: widget.existing?.age ?? '');
+  late final _phone = TextEditingController(text: widget.existing?.phone ?? '');
+  late final _condition = TextEditingController(text: widget.existing?.condition ?? '');
+  late final _goals = TextEditingController(text: widget.existing?.goals ?? '');
+  late String _gender = _orDefault(widget.existing?.gender, const ['Male', 'Female', 'Other'], 'Male');
+  late String _side = widget.existing?.affectedSide ?? '';
+  late String _phase = widget.existing?.phase ?? '';
+
+  static String _orDefault(String? v, List<String> options, String d) => options.contains(v) ? v! : d;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _age, _phone, _condition, _goals]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_form.currentState!.validate()) return;
+    final e = widget.existing;
+    final patient = e == null
+        ? Patient(
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            name: _name.text.trim(),
+            age: _age.text.trim(),
+            gender: _gender,
+            phone: _phone.text.trim(),
+            condition: _condition.text.trim(),
+            affectedSide: _side,
+            phase: _phase,
+            goals: _goals.text.trim(),
+            createdAt: DateTime.now(),
+          )
+        : e.copyWith(
+            name: _name.text.trim(),
+            age: _age.text.trim(),
+            gender: _gender,
+            phone: _phone.text.trim(),
+            condition: _condition.text.trim(),
+            affectedSide: _side,
+            phase: _phase,
+            goals: _goals.text.trim(),
+          );
+    Navigator.pop(context, patient);
+  }
+
+  InputDecoration _dec(String label, IconData icon) => InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon, size: 20),
+        isDense: true,
+      );
+
+  Widget _choice(String label, List<String> options, String value, ValueChanged<String> onChanged) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.muted, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final o in options)
+              ChoiceChip(
+                label: Text(o),
+                selected: value == o,
+                onSelected: (_) => onChanged(value == o ? '' : o),
+                selectedColor: AppColors.primarySoft,
+                labelStyle: TextStyle(
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                  color: value == o ? AppColors.primary : AppColors.inkSoft,
+                ),
+                side: BorderSide(color: value == o ? AppColors.primary : AppColors.border),
+                showCheckmark: false,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.existing != null;
+    return Dialog(
+      backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.xl)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(26),
+          child: Form(
+            key: _form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(editing ? 'Edit patient' : 'Add patient',
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                const SizedBox(height: 4),
+                const Text('Basic details and clinical profile.',
+                    style: TextStyle(fontSize: 13.5, color: AppColors.muted)),
+                const SizedBox(height: 20),
+                TextFormField(
+                  controller: _name,
+                  decoration: _dec('Full name', Icons.person_outline),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter the patient name' : null,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _age,
+                        keyboardType: TextInputType.number,
+                        decoration: _dec('Age', Icons.cake_outlined),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        value: _gender,
+                        decoration: _dec('Gender', Icons.wc_rounded),
+                        items: const [
+                          DropdownMenuItem(value: 'Male', child: Text('Male')),
+                          DropdownMenuItem(value: 'Female', child: Text('Female')),
+                          DropdownMenuItem(value: 'Other', child: Text('Other')),
+                        ],
+                        onChanged: (v) => setState(() => _gender = v ?? _gender),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _phone,
+                        keyboardType: TextInputType.phone,
+                        decoration: _dec('Phone', Icons.phone_outlined),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _condition,
+                  decoration: _dec('Condition / diagnosis', Icons.medical_information_outlined),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: _choice('Affected side', const ['Left', 'Right', 'Both'], _side, (v) => setState(() => _side = v))),
+                    Expanded(
+                        child: _choice('Phase', const ['Acute', 'Subacute', 'Chronic'], _phase, (v) => setState(() => _phase = v))),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _goals,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: _dec('Primary goals', Icons.flag_outlined),
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _save,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700),
+                      ),
+                      child: Text(editing ? 'Save changes' : 'Add patient'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// =========================================================================
+// Settings
+// =========================================================================
+
+class _SettingsDialog extends StatelessWidget {
+  final String therapistName;
+  final String system;
+  final VoidCallback onClearData;
+  const _SettingsDialog({required this.therapistName, required this.system, required this.onClearData});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(IconData icon, String title, String sub, {Color color = AppColors.primary, VoidCallback? onTap}) {
+      return ListTile(
+        onTap: onTap,
+        contentPadding: EdgeInsets.zero,
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(AppRadii.sm)),
+          child: Icon(icon, color: color, size: 20),
+        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
+        subtitle: Text(sub, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+        trailing: onTap == null ? null : const Icon(Icons.chevron_right_rounded, color: AppColors.faint),
+      );
+    }
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.xl)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Settings', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+              const SizedBox(height: 12),
+              row(Icons.person_outline_rounded, therapistName, 'Signed-in therapist'),
+              row(Icons.precision_manufacturing_outlined, system, 'Selected Therabot system'),
+              row(Icons.info_outline_rounded, 'Therabot by Anthera Dynamics', 'Robotic rehabilitation'),
+              const Divider(height: 24),
+              row(Icons.delete_outline_rounded, 'Clear data', 'Remove saved motions, tests and patients',
+                  color: AppColors.danger, onTap: onClearData),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+              ),
+            ],
+          ),
         ),
       ),
     );

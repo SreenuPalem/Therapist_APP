@@ -4,6 +4,7 @@ import '../theme/app_theme.dart';
 import '../models/motion.dart';
 import '../services/motion_smoother.dart';
 import '../services/motion_storage.dart';
+import '../services/patient_store.dart';
 import '../widgets/device_status_bar.dart';
 import '../widgets/app_ui.dart';
 
@@ -106,6 +107,7 @@ class _MotionRecordedScreenState
       await MotionStorage.instance.save(
         name,
         samplesToSave,
+        patientId: PatientStore.instance.activePatient.value?.id,
       );
 
       if (!mounted) {

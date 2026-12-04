@@ -6,6 +6,8 @@ import '../widgets/app_ui.dart';
 
 import '../services/ble_link.dart';
 import '../widgets/live_line_chart.dart';
+import '../models/strength_test_result.dart';
+import '../services/strength_session_recorder.dart';
 
 /// Isometric strength test: the motors are never commanded, they just
 /// stay wherever they already are. This screen starts the ESP's raw
@@ -31,6 +33,7 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
   final List<double> _lc3 = [];
 
   StreamSubscription<List<double>>? _sub;
+  final _recorder = StrengthSessionRecorder(type: StrengthTestType.isometric);
   bool _starting = true;
   String? _error;
 
@@ -41,10 +44,12 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
   }
 
   Future<void> _start() async {
+    await _sub?.cancel();
     _sub = BleLink.instance.strengthSamples.listen(_onSample);
 
     try {
       await BleLink.instance.startStrengthTest();
+      _recorder.start();
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
@@ -55,6 +60,7 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
 
   void _onSample(List<double> sample) {
     if (sample.length != 3) return;
+    _recorder.add(sample);
     setState(() {
       _pushCapped(_lc1, sample[0]);
       _pushCapped(_lc2, sample[1]);
@@ -70,6 +76,8 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
   @override
   void dispose() {
     _sub?.cancel();
+    // The isometric test has no explicit end, so leaving the screen ends it.
+    unawaited(_recorder.finish());
     // Best-effort stop; the screen is closing either way.
     unawaited(BleLink.instance.stopStrengthTest().catchError((_) {}));
     super.dispose();
