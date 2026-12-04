@@ -5,9 +5,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/motion.dart';
 import '../services/ble_link.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/motion_session_ui.dart';
 
 /// A trajectory waypoint. Coordinates are in cm, matching the existing
 /// BloomRehab trajectory/BLE interface.
@@ -514,6 +516,17 @@ class _CircleFit {
   );
 }
 
+/// One motion in a trajectory session: a path plus its own settings.
+class _TrajSessionEntry {
+  final Key key = UniqueKey();
+  final String name;
+  final List<TrajectoryPoint> points;
+  final MotionSettings settings;
+
+  _TrajSessionEntry(this.name, List<TrajectoryPoint> points, this.settings)
+      : points = List.unmodifiable(points);
+}
+
 class TrajectoryModeScreen extends StatefulWidget {
   const TrajectoryModeScreen({super.key});
 
@@ -588,6 +601,17 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
   Completer<void>? _trajectoryDone;
   Timer? _restTimer;
 
+  // Multi-motion session: Motion 1, Motion 2, ... each with its own settings
+  // and a rest before the next motion. Runs one trajectory after another.
+  final List<_TrajSessionEntry> _session = [];
+  Key? _sessionExpanded;
+  bool _sessionRunning = false;
+  bool _sessionStopRequested = false;
+  int _sessionIndex = -1;
+  int? _betweenRestRemaining;
+  Timer? _betweenTimer;
+  Completer<void>? _betweenDone;
+
   @override
   void initState() {
     super.initState();
@@ -601,6 +625,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     _lineSub?.cancel();
     _freeSub?.cancel();
     _restTimer?.cancel();
+    _betweenTimer?.cancel();
     _xController.dispose();
     _yController.dispose();
     _zController.dispose();
@@ -1063,11 +1088,13 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     });
   }
 
-  double get _effectiveSpacing {
+  double get _effectiveSpacing => _spacingFor(_points);
+
+  double _spacingFor(List<TrajectoryPoint> pts) {
     if (_spacingMode == 'Auto') {
-      if (_points.length < 2) return 1.0;
+      if (pts.length < 2) return 1.0;
       final total = PathPlanner.analyze(
-        _points,
+        pts,
         tolerance: _tolerance,
         spacing: 1,
         smoothing: _smoothing,
@@ -1249,6 +1276,337 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         _sendingGenerated = false;
         _status = e.toString();
       });
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Multi-motion session
+  // ------------------------------------------------------------------
+
+  /// The points sent to the device for a path, generated with the current
+  /// path options and limited to [maxExecutionPoints]. Returns null when the
+  /// path cannot be generated.
+  List<TrajectoryPoint>? _executionFor(List<TrajectoryPoint> pts) {
+    if (pts.isEmpty) return null;
+    final a = PathPlanner.analyze(
+      pts,
+      tolerance: _tolerance,
+      spacing: _spacingFor(pts),
+      smoothing: _smoothing,
+    );
+    if (!a.valid && pts.length > 1) return null;
+    final source = a.generated.isNotEmpty ? a.generated : pts;
+    if (source.length <= maxExecutionPoints) return source;
+    return List.generate(maxExecutionPoints, (i) {
+      final t = i / (maxExecutionPoints - 1);
+      return source[(t * (source.length - 1)).round()];
+    });
+  }
+
+  MotionSettings _newSessionSettings({SavedTrajectory? from}) {
+    final base = _session.isEmpty ? MotionSettings() : _session.last.settings.copy();
+    if (from != null) {
+      base
+        ..sets = from.sets
+        ..reps = from.reps
+        ..setRestSeconds = from.restSeconds;
+    }
+    return base;
+  }
+
+  void _addEntry(_TrajSessionEntry e) {
+    setState(() {
+      _session.add(e);
+      _sessionExpanded = e.key;
+      _status = '"${e.name}" added as Motion ${_session.length}.';
+    });
+  }
+
+  void _addCurrentPathToSession() {
+    if (_points.isEmpty) {
+      _show('Add points or load a saved trajectory first.');
+      return;
+    }
+    if (_executionFor(_points) == null) {
+      _show('This path cannot be generated. Add more points or adjust the tolerance.');
+      return;
+    }
+    _addEntry(_TrajSessionEntry(
+      'Path ${_session.length + 1} (${_points.length} points)',
+      _points,
+      _newSessionSettings(),
+    ));
+  }
+
+  void _addSavedToSession(SavedTrajectory t) {
+    _addEntry(_TrajSessionEntry(t.name, t.points, _newSessionSettings(from: t)));
+  }
+
+  Future<void> _pickSavedForSession() async {
+    if (_saved.isEmpty) {
+      _show('No saved trajectories yet. Save a path first.');
+      return;
+    }
+    final picked = <SavedTrajectory>[];
+    final result = await showModalBottomSheet<List<SavedTrajectory>>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  child: Text('Add saved trajectories',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 0, 20, 10),
+                  child: Text('Select one or more. They are added in the order you tick them.',
+                      style: TextStyle(color: AppColors.muted)),
+                ),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final t in _saved)
+                        CheckboxListTile(
+                          value: picked.contains(t),
+                          onChanged: (v) => setSheet(() {
+                            v == true ? picked.add(t) : picked.remove(t);
+                          }),
+                          secondary: picked.contains(t)
+                              ? CircleAvatar(
+                                  radius: 14,
+                                  backgroundColor: AppColors.primary,
+                                  child: Text('${picked.indexOf(t) + 1}',
+                                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                                )
+                              : const Icon(Icons.route_rounded, color: AppColors.primary),
+                          title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: Text('${t.points.length} points • ${t.sets} sets × ${t.reps} reps'),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: FilledButton.icon(
+                    onPressed: picked.isEmpty ? null : () => Navigator.pop(ctx, List.of(picked)),
+                    icon: const Icon(Icons.playlist_add_rounded),
+                    label: Text(picked.isEmpty
+                        ? 'Select trajectories'
+                        : 'Add ${picked.length} to session'),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    for (final t in result) {
+      _addSavedToSession(t);
+    }
+  }
+
+  void _previewSessionEntry(_TrajSessionEntry e) {
+    if (_busy) return;
+    setState(() {
+      _points
+        ..clear()
+        ..addAll(e.points);
+      _captureCount = _points.where((p) => p.captured).length;
+      _completed = 0;
+    });
+    _generatePath();
+    setState(() => _status = '"${e.name}" shown in the preview.');
+  }
+
+  Future<void> _runSession() async {
+    if (_busy || _sessionRunning) return;
+    if (!BleLink.instance.isConnected) {
+      _show('Connect to the ESP32 first.');
+      return;
+    }
+    if (_session.isEmpty) {
+      // Keep the old one-path flow: running with an empty session plays the
+      // current path as Motion 1.
+      _addCurrentPathToSession();
+      if (_session.isEmpty) return;
+    }
+    final plans = <List<TrajectoryPoint>>[];
+    for (var i = 0; i < _session.length; i++) {
+      final e = _session[i];
+      final err = e.settings.validate();
+      if (err != null) {
+        setState(() => _sessionExpanded = e.key);
+        _show('Motion ${i + 1}: $err');
+        return;
+      }
+      final exec = _executionFor(e.points);
+      if (exec == null || exec.isEmpty) {
+        _show('Motion ${i + 1} ("${e.name}") has no valid path.');
+        return;
+      }
+      plans.add(exec);
+    }
+
+    setState(() {
+      _sessionRunning = true;
+      _sessionStopRequested = false;
+      _sessionExpanded = null;
+    });
+
+    try {
+      for (var i = 0; i < _session.length; i++) {
+        if (_sessionStopRequested || !mounted) break;
+        final e = _session[i];
+        final st = e.settings;
+        final exec = plans[i];
+        final tag = 'Motion ${i + 1}/${_session.length}';
+
+        setState(() {
+          _sessionIndex = i;
+          _busy = true;
+          _started = false;
+          _resting = false;
+          _sendingGenerated = true;
+          _sets = st.sets;
+          _reps = st.reps;
+          _restSeconds = st.setRestSeconds;
+          _currentSet = 1;
+          _currentRep = 1;
+          _completed = 0;
+          _points
+            ..clear()
+            ..addAll(e.points);
+          _captureCount = _points.where((p) => p.captured).length;
+          _analysis = PathPlanner.analyze(
+            _points,
+            tolerance: _tolerance,
+            spacing: _spacingFor(_points),
+            smoothing: _smoothing,
+          );
+          _generatedReady = _analysis.generated.isNotEmpty;
+          _status = '$tag • ${e.name} • sending ${exec.length} points...';
+        });
+
+        if (BleLink.instance.isFreeModeActive) {
+          await BleLink.instance.stopFreeMode();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+
+        final done = Completer<void>();
+        _trajectoryDone = done;
+
+        await BleLink.instance.startTrajectory(
+          exec.map((p) => [p.x, p.y, p.z]).toList(),
+          mode: st.mode.wire.toUpperCase(),
+          thresholdKg: st.thresholds.first,
+          directionalThresholds: st.mode.needsThreshold
+              ? List<double>.of(st.thresholds)
+              : List<double>.filled(6, 1.0),
+          speedFactor: st.speed,
+          sets: st.sets,
+          reps: st.reps,
+          restSeconds: st.setRestSeconds,
+          onPointSent: (sent, total) {
+            if (!mounted) return;
+            setState(() => _status = '$tag • ${e.name} • sending $sent/$total...');
+          },
+        );
+        if (!mounted) return;
+        setState(() {
+          _started = true;
+          _sendingGenerated = false;
+          _status = '$tag • ${e.name} • running';
+        });
+
+        await done.future.timeout(
+          const Duration(minutes: 30),
+          onTimeout: () => throw TimeoutException('Trajectory timed out.'),
+        );
+        _trajectoryDone = null;
+
+        final last = i == _session.length - 1;
+        if (!last && st.restAfterSeconds > 0 && !_sessionStopRequested) {
+          await _restBetweenMotions(st.restAfterSeconds, i + 1);
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _status = _sessionStopRequested
+            ? 'Session stopped.'
+            : 'Session complete • ${_session.length} motions done.';
+      });
+    } catch (e) {
+      _trajectoryDone = null;
+      if (mounted) setState(() => _status = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      _betweenTimer?.cancel();
+      if (mounted) {
+        setState(() {
+          _sessionRunning = false;
+          _sessionIndex = -1;
+          _betweenRestRemaining = null;
+          _busy = false;
+          _started = false;
+          _resting = false;
+          _sendingGenerated = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _restBetweenMotions(int seconds, int nextIndex) async {
+    final done = Completer<void>();
+    _betweenDone = done;
+    setState(() {
+      _betweenRestRemaining = seconds;
+      _status = 'Rest before Motion ${nextIndex + 1} • ${seconds}s';
+    });
+    _betweenTimer?.cancel();
+    _betweenTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted || _sessionStopRequested) {
+        t.cancel();
+        if (!done.isCompleted) done.complete();
+        return;
+      }
+      final left = (_betweenRestRemaining ?? 0) - 1;
+      setState(() {
+        _betweenRestRemaining = left;
+        _status = 'Rest before Motion ${nextIndex + 1} • ${left}s';
+      });
+      if (left <= 0) {
+        t.cancel();
+        if (!done.isCompleted) done.complete();
+      }
+    });
+    await done.future;
+    _betweenDone = null;
+    if (mounted) setState(() => _betweenRestRemaining = null);
+  }
+
+  void _skipBetweenRest() {
+    _betweenTimer?.cancel();
+    final d = _betweenDone;
+    if (d != null && !d.isCompleted) d.complete();
+  }
+
+  Future<void> _stopSession() async {
+    _sessionStopRequested = true;
+    _skipBetweenRest();
+    if (_trajectoryDone != null) {
+      await _stopTrajectory();
     }
   }
 
@@ -1796,8 +2154,8 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     final steps = [
       (1, 'Define Points', 'Add or capture waypoints', true),
       (2, 'Generate Path', 'Line / Arc / Mixed', _generatedReady),
-      (3, 'Preview & Adjust', 'Check path and parameters', _generatedReady),
-      (4, 'Run Motion', 'Send to device', _started),
+      (3, 'Build Session', 'Add & configure motions', _session.isNotEmpty),
+      (4, 'Run Session', 'Motions run in order', _sessionRunning || _started),
     ];
     return _card(
       child: Padding(
@@ -1959,9 +2317,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                   gap,
                   _buildPointsCard(),
                   gap,
-                  _stage(3, 'Configure', 'Speed, shape and limits', Icons.tune_rounded),
-                  _buildMotionParameters(),
-                  gap,
                   _buildAdvancedOptions(),
                 ],
               ),
@@ -1998,12 +2353,20 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        _stage(4, 'Run Motion', 'Send the path to the device', Icons.play_circle_outline_rounded,
-            done: _started),
-        _buildBottomActions(),
         gap,
-        _buildSavedCard(),
+        _buildBottomActions(),
+        const SizedBox(height: 8),
+        _stage(3, 'Session', 'Motion 1, Motion 2 … each with its own settings and rest between',
+            Icons.playlist_play_rounded,
+            done: _session.isNotEmpty),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 3, child: _buildSessionCard()),
+            const SizedBox(width: 16),
+            SizedBox(width: 460, child: _buildSavedCard()),
+          ],
+        ),
       ],
     );
   }
@@ -2030,13 +2393,13 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         gap,
         _buildPathInfoCard(),
         const SizedBox(height: 8),
-        _stage(3, 'Configure', 'Speed, shape and limits', Icons.tune_rounded),
-        _buildMotionParameters(),
-        gap,
         _buildAdvancedOptions(),
-        const SizedBox(height: 8),
-        _stage(4, 'Run Motion', 'Send to device', Icons.play_circle_outline_rounded, done: _started),
+        gap,
         _buildBottomActions(),
+        const SizedBox(height: 8),
+        _stage(3, 'Session', 'Each motion has its own settings', Icons.playlist_play_rounded,
+            done: _session.isNotEmpty),
+        _buildSessionCard(),
         gap,
         _buildSavedCard(),
       ],
@@ -2933,103 +3296,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     );
   }
 
-  Widget _buildMotionParameters() {
-    return _card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _title('Motion Parameters', Icons.settings_outlined),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 14,
-              runSpacing: 12,
-              children: [
-                _dropdownBox(
-                  'Control Mode',
-                  _trajectoryMode,
-                  const ['Passive', 'Assistive', 'Resistive', 'Triggered'],
-                  (v) {
-                    if (v == null) return;
-                    setState(() {
-                      _trajectoryMode = v;
-                      if (v == 'Assistive') {
-                        for (final c in _trajectoryThresholdControllers) { c.text = '1.00'; }
-                      } else if (v == 'Resistive') {
-                        for (final c in _trajectoryThresholdControllers) { c.text = '2.50'; }
-                      } else if (v == 'Triggered') {
-                        for (final c in _trajectoryThresholdControllers) { c.text = '1.50'; }
-                      }
-                    });
-                  },
-                ),
-                if (_trajectoryMode != 'Passive')
-                  SizedBox(
-                    width: 320,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Directional force thresholds (kg)',
-                            style: TextStyle(fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: List.generate(6, (i) {
-                            const labels = ['M1 Forward', 'M1 Backward', 'M2 Forward',
-                              'M2 Backward', 'M3 Forward', 'M3 Backward'];
-                            return SizedBox(
-                              width: 145,
-                              child: TextField(
-                                controller: _trajectoryThresholdControllers[i],
-                                enabled: !_busy,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                decoration: InputDecoration(
-                                  labelText: labels[i], isDense: true,
-                                ),
-                              ),
-                            );
-                          }),
-                        ),
-                      ],
-                    ),
-                  ),
-                _integerStepper(
-                  'Sets',
-                  _sets,
-                  () => setState(() => _sets = math.max(1, _sets - 1).toInt()),
-                  () => setState(() => _sets = math.min(20, _sets + 1).toInt()),
-                ),
-                _integerStepper(
-                  'Repetitions',
-                  _reps,
-                  () => setState(() => _reps = math.max(1, _reps - 1).toInt()),
-                  () => setState(() => _reps = math.min(50, _reps + 1).toInt()),
-                ),
-                _integerStepper(
-                  'Rest Time (s)',
-                  _restSeconds,
-                  () =>
-                      setState(() => _restSeconds = math.max(0, _restSeconds - 1).toInt()),
-                  () => setState(
-                    () => _restSeconds = math.min(600, _restSeconds + 1).toInt(),
-                  ),
-                ),
-                _dropdownBox(
-                  'Speed',
-                  _speed,
-                  const ['Slow', 'Normal', 'Fast'],
-                  (v) => setState(() => _speed = v!),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildAdvancedOptions() {
     return _card(
       child: Padding(
@@ -3037,7 +3303,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _title('Advanced Options', Icons.tune),
+            _title('Path Options', Icons.tune),
             const SizedBox(height: 10),
             Wrap(
               spacing: 14,
@@ -3114,76 +3380,281 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
 
   Widget _buildBottomActions() {
     final ready = _generatedReady && _analysis.valid && _points.isNotEmpty;
+    final lock = _busy || _sessionRunning;
+
+    Widget outlined(String label, IconData icon, VoidCallback? onTap, {Color? color}) {
+      return OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: color ?? AppColors.primary,
+          side: BorderSide(color: (color ?? AppColors.primary).withOpacity(0.35)),
+          padding: const EdgeInsets.symmetric(vertical: 17, horizontal: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+        ),
+      );
+    }
 
     return Row(
       children: [
         Expanded(
           flex: 2,
           child: FilledButton.icon(
-            onPressed: _busy ? null : _generatePath,
-            icon: const Icon(Icons.play_arrow),
+            onPressed: lock ? null : _generatePath,
+            icon: const Icon(Icons.auto_graph_rounded),
             label: const Text('Generate Path & Preview'),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF0BAA70),
+              backgroundColor: AppColors.success,
               padding: const EdgeInsets.symmetric(vertical: 17),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
             ),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
-          flex: 1,
+          flex: 2,
           child: FilledButton.icon(
-            onPressed: _busy || !ready ? null : _startTrajectory,
-            icon: const Icon(Icons.play_arrow),
-            label: Text(
-              _sendingGenerated ? 'Starting...' : 'Start Trajectory',
-            ),
+            onPressed: lock || !ready ? null : _addCurrentPathToSession,
+            icon: const Icon(Icons.playlist_add_rounded),
+            label: Text('Add Path as Motion ${_session.length + 1}'),
             style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
               padding: const EdgeInsets.symmetric(vertical: 17),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
             ),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
-          flex: 1,
-          child: OutlinedButton.icon(
-            onPressed: _busy ? _stopTrajectory : null,
-            icon: const Icon(Icons.stop),
-            label: const Text('Stop Trajectory'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.red.shade600,
-              side: BorderSide(color: Colors.red.shade200),
-              padding: const EdgeInsets.symmetric(vertical: 17),
-            ),
-          ),
+          child: outlined('Clear Points', Icons.delete_outline, lock || _points.isEmpty ? null : _clearAll,
+              color: AppColors.danger),
         ),
         const SizedBox(width: 10),
-        Expanded(
-          flex: 1,
-          child: OutlinedButton.icon(
-            onPressed: _busy || _points.isEmpty ? null : _clearAll,
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Clear All'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.red.shade600,
-              side: BorderSide(color: Colors.red.shade200),
-              padding: const EdgeInsets.symmetric(vertical: 17),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          flex: 1,
-          child: OutlinedButton.icon(
-            onPressed: _busy ? null : _home,
-            icon: const Icon(Icons.home_outlined),
-            label: const Text('Home'),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 17),
-            ),
-          ),
-        ),
+        Expanded(child: outlined('Home', Icons.home_outlined, lock ? null : _home)),
       ],
+    );
+  }
+
+  Widget _buildSessionCard() {
+    final running = _sessionRunning;
+    int totalReps = 0;
+    int totalRest = 0;
+    for (var i = 0; i < _session.length; i++) {
+      final st = _session[i].settings;
+      totalReps += st.sets * st.reps;
+      totalRest += st.setRestTotal;
+      if (i < _session.length - 1) totalRest += st.restAfterSeconds;
+    }
+
+    Widget header = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
+      child: Row(
+        children: [
+          Expanded(child: _title('Motion Sequence', Icons.playlist_play_rounded)),
+          OutlinedButton.icon(
+            onPressed: running || _busy ? null : _pickSavedForSession,
+            icon: const Icon(Icons.folder_open_outlined, size: 18),
+            label: const Text('Add saved'),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: running || _busy || _points.isEmpty ? null : _addCurrentPathToSession,
+            icon: const Icon(Icons.add_road_rounded, size: 18),
+            label: const Text('Add current path'),
+          ),
+          if (_session.isNotEmpty && !running) ...[
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: 'Clear session',
+              onPressed: () => setState(() {
+                _session.clear();
+                _sessionExpanded = null;
+              }),
+              icon: const Icon(Icons.refresh_rounded, color: AppColors.muted),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    Widget statusBanner() {
+      final resting = _betweenRestRemaining != null;
+      final color = resting ? AppColors.mint : AppColors.success;
+      final total = _session.isEmpty ? 1 : _session.length;
+      final progress = ((_sessionIndex < 0 ? 0 : _sessionIndex) +
+              (_executionPoints.isEmpty ? 0 : _completed / _executionPoints.length).clamp(0.0, 1.0)) /
+          total;
+      return Container(
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          border: Border.all(color: color.withOpacity(0.35)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(resting ? Icons.hourglass_bottom_rounded : Icons.play_circle_fill_rounded, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    resting
+                        ? 'Resting • next: Motion ${_sessionIndex + 2}'
+                        : 'Motion ${_sessionIndex + 1} of ${_session.length} • Set $_currentSet/$_sets • Rep $_currentRep/$_reps',
+                    style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink),
+                  ),
+                ),
+                if (resting) ...[
+                  Text(formatDuration(_betweenRestRemaining!.clamp(0, 9999).toInt()),
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: color)),
+                  const SizedBox(width: 8),
+                  TextButton(onPressed: _skipBetweenRest, child: const Text('Skip rest')),
+                ],
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(_status, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: progress.isFinite ? progress.clamp(0.0, 1.0).toDouble() : 0,
+                minHeight: 6,
+                color: color,
+                backgroundColor: color.withOpacity(0.15),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget body;
+    if (_session.isEmpty) {
+      body = const Padding(
+        padding: EdgeInsets.fromLTRB(24, 18, 24, 26),
+        child: Column(
+          children: [
+            IconBadge(icon: Icons.playlist_add_rounded, color: AppColors.primary, size: 60),
+            SizedBox(height: 12),
+            Text('No motions in the session yet',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: AppColors.ink)),
+            SizedBox(height: 6),
+            Text(
+              'Add the current path or pick saved trajectories. Each becomes Motion 1, Motion 2 …\n'
+              'with its own mode, thresholds, speed, sets, reps and rest before the next motion.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.muted, height: 1.4),
+            ),
+          ],
+        ),
+      );
+    } else {
+      body = ReorderableListView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        buildDefaultDragHandles: false,
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+        itemCount: _session.length,
+        onReorder: (oldIndex, newIndex) {
+          if (running) return;
+          setState(() {
+            if (newIndex > oldIndex) newIndex--;
+            _session.insert(newIndex, _session.removeAt(oldIndex));
+          });
+        },
+        itemBuilder: (context, i) {
+          final e = _session[i];
+          final isRunning = running && _sessionIndex == i && _betweenRestRemaining == null;
+          return Column(
+            key: e.key,
+            children: [
+              SessionMotionTile(
+                index: i,
+                name: e.name,
+                detail: '${e.points.length} pts',
+                icon: Icons.route_rounded,
+                settings: e.settings,
+                expanded: _sessionExpanded == e.key,
+                enabled: !running,
+                running: isRunning,
+                done: running && i < _sessionIndex,
+                onToggle: () => setState(() => _sessionExpanded = _sessionExpanded == e.key ? null : e.key),
+                onRemove: () => setState(() {
+                  _session.remove(e);
+                  if (_sessionExpanded == e.key) _sessionExpanded = null;
+                }),
+                onChanged: () => setState(() {}),
+                onApplyToAll: _session.length > 1
+                    ? () {
+                        setState(() {
+                          for (final o in _session) {
+                            if (!identical(o, e)) o.settings.applyFrom(e.settings);
+                          }
+                        });
+                        _show('Settings copied to all ${_session.length} motions.');
+                      }
+                    : null,
+                extraActions: [
+                  IconButton(
+                    tooltip: 'Show in preview',
+                    onPressed: running || _busy ? null : () => _previewSessionEntry(e),
+                    icon: const Icon(Icons.visibility_outlined, color: AppColors.muted),
+                  ),
+                ],
+                dragHandle: running
+                    ? null
+                    : ReorderableDragStartListener(
+                        index: i,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(Icons.drag_indicator_rounded, color: AppColors.faint),
+                        ),
+                      ),
+              ),
+              if (i < _session.length - 1)
+                RestBetweenConnector(
+                  seconds: e.settings.restAfterSeconds,
+                  enabled: !running,
+                  active: running && _sessionIndex == i + 1 && _betweenRestRemaining != null,
+                  remaining: _betweenRestRemaining,
+                  onChanged: (v) => setState(() => e.settings.restAfterSeconds = v),
+                )
+              else
+                const SizedBox(height: 8),
+            ],
+          );
+        },
+      );
+    }
+
+    return _card(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            if (running) statusBanner(),
+            body,
+            SessionActionBar(
+              motionCount: _session.length,
+              totalReps: totalReps,
+              totalRestSeconds: totalRest,
+              running: running,
+              startLabel: _session.isEmpty ? 'Run Current Path' : 'Start Session',
+              onStart: _busy || (_session.isEmpty && !(_generatedReady && _analysis.valid))
+                  ? null
+                  : _runSession,
+              onStop: _stopSession,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -3289,6 +3760,16 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                           ),
                         ),
                         IconButton(
+                          tooltip: 'Add to session',
+                          onPressed: _busy || _sessionRunning
+                              ? null
+                              : () => _addSavedToSession(t),
+                          icon: const Icon(
+                            Icons.playlist_add_rounded,
+                            color: AppColors.success,
+                          ),
+                        ),
+                        IconButton(
                           tooltip: 'Load',
                           onPressed:
                               _busy ? null : () => _loadTrajectory(t),
@@ -3351,48 +3832,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _integerStepper(
-    String label,
-    int value,
-    VoidCallback minus,
-    VoidCallback plus,
-  ) {
-    return SizedBox(
-      width: 175,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.muted,
-            ),
-          ),
-          const SizedBox(height: 5),
-          Row(
-            children: [
-              _smallButton(Icons.remove, minus),
-              Container(
-                width: 44,
-                alignment: Alignment.center,
-                child: Text(
-                  '$value',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              _smallButton(Icons.add, plus),
-            ],
-          ),
-        ],
       ),
     );
   }

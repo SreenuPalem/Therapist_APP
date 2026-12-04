@@ -403,7 +403,8 @@ class _PlayingMotionScreenState
     // ----------------------------------------------------------
 
     final restSeconds =
-        widget.restBetweenMotions;
+        currentConfig.restAfterMotionSeconds ??
+            widget.restBetweenMotions;
 
     // ----------------------------------------------------------
     // NO BETWEEN-MOTION REST
