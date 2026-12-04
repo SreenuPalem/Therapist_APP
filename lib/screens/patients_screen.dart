@@ -395,7 +395,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                           ? Row(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                SizedBox(width: 400, child: _listPane(all)),
+                                SizedBox(width: c.maxWidth >= 1200 ? 400 : 330, child: _listPane(all)),
                                 const SizedBox(width: 20),
                                 Expanded(
                                     child:
@@ -428,15 +428,18 @@ class _PatientsScreenState extends State<PatientsScreen> {
           const TherabotBrand(logoHeight: 24),
           if (wide) ...[
             const SizedBox(width: 22),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_analytics ? 'Analytics & Reports' : 'Patient Management',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
-                Text(
-                    '${widget.therapistName}  ·  ${DateFormat('EEEE, d MMMM').format(DateTime.now())}  ·  $count patient${count == 1 ? '' : 's'}',
-                    style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
-              ],
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_analytics ? 'Analytics & Reports' : 'Patient Management',
+                      style:
+                          const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  Text(
+                      '${widget.therapistName}  ·  ${DateFormat('EEEE, d MMMM').format(DateTime.now())}  ·  $count patient${count == 1 ? '' : 's'}',
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                ],
+              ),
             ),
           ],
           const Spacer(),
@@ -504,12 +507,16 @@ class _PatientsScreenState extends State<PatientsScreen> {
             padding: const EdgeInsets.fromLTRB(20, 18, 16, 0),
             child: Row(
               children: [
-                const Text('Patients',
-                    style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.ink,
-                        letterSpacing: -0.3)),
+                const Flexible(
+                  child: Text('Patients',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink,
+                          letterSpacing: -0.3)),
+                ),
                 const SizedBox(width: 8),
                 _countBadge(all.length),
                 const Spacer(),
@@ -740,7 +747,17 @@ class _PatientsScreenState extends State<PatientsScreen> {
 
   bool get _analytics => widget.view == PatientsView.analytics;
 
+  /// True when the profile pane is narrow (small tablets, portrait).
+  bool _compact = false;
+
   Widget _profile(Patient p, {VoidCallback? onBack}) {
+    return LayoutBuilder(builder: (context, c) {
+      _compact = c.maxWidth < 780;
+      return _profileBody(p, onBack: onBack, width: c.maxWidth);
+    });
+  }
+
+  Widget _profileBody(Patient p, {VoidCallback? onBack, required double width}) {
     final motions = _motionsFor(p);
     final results = _resultsFor(p);
     if (!_analytics) {
@@ -764,7 +781,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
         Row(
           children: [
             SizedBox(
-              width: 420,
+              width: math.min(420, width),
               child: _Segmented<_ProfileTab>(
                 value: _profileTab,
                 items: const {
@@ -808,7 +825,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        IntrinsicHeight(
+        _Pair(
+          compact: _compact,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -939,8 +957,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
         gradient: const LinearGradient(colors: [Colors.white, Color(0xFFF1F7FE)]),
         boxShadow: AppShadows.card,
       ),
-      child: Row(
-        children: [
+      child: Builder(builder: (_) {
+        final lead = <Widget>[
           if (onBack != null) ...[
             IconButton(onPressed: onBack, icon: const Icon(Icons.arrow_back_rounded)),
             const SizedBox(width: 4),
@@ -993,69 +1011,79 @@ class _PatientsScreenState extends State<PatientsScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!_analytics) ...[
-                    OutlinedButton.icon(
-                      onPressed: () => _openEditor(existing: p),
-                      icon: const Icon(Icons.edit_outlined, size: 17),
-                      label: const Text('Edit'),
-                      style: _outlined,
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: () => _openAnalytics(p),
-                      icon: const Icon(Icons.insights_rounded, size: 17),
-                      label: const Text('Analytics'),
-                      style: _outlined,
-                    ),
-                  ] else
-                    OutlinedButton.icon(
-                      onPressed: () => _exportReport(p),
-                      icon: const Icon(Icons.ios_share_rounded, size: 17),
-                      label: const Text('Export report'),
-                      style: _outlined,
-                    ),
-                  PopupMenuButton<String>(
-                    tooltip: 'More',
-                    icon: const Icon(Icons.more_vert_rounded, color: AppColors.muted),
-                    onSelected: (v) {
-                      if (v == 'delete') _delete(p);
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Row(children: [
-                          Icon(Icons.delete_outline_rounded, color: AppColors.danger),
-                          SizedBox(width: 8),
-                          Text('Delete patient'),
-                        ]),
-                      ),
-                    ],
+        ];
+        final actions = Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!_analytics) ...[
+                  OutlinedButton.icon(
+                    onPressed: () => _openEditor(existing: p),
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    label: const Text('Edit'),
+                    style: _outlined,
                   ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              FilledButton.icon(
-                onPressed: () => _startSession(p),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('Start New Session'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
-                  textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 15),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => _openAnalytics(p),
+                    icon: const Icon(Icons.insights_rounded, size: 17),
+                    label: const Text('Analytics'),
+                    style: _outlined,
+                  ),
+                ] else
+                  OutlinedButton.icon(
+                    onPressed: () => _exportReport(p),
+                    icon: const Icon(Icons.ios_share_rounded, size: 17),
+                    label: const Text('Export report'),
+                    style: _outlined,
+                  ),
+                PopupMenuButton<String>(
+                  tooltip: 'More',
+                  icon: const Icon(Icons.more_vert_rounded, color: AppColors.muted),
+                  onSelected: (v) {
+                    if (v == 'delete') _delete(p);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: Row(children: [
+                        Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+                        SizedBox(width: 8),
+                        Text('Delete patient'),
+                      ]),
+                    ),
+                  ],
                 ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: () => _startSession(p),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Start New Session'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+                textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 15),
               ),
+            ),
+          ],
+        );
+        if (_compact) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: lead),
+              const SizedBox(height: 14),
+              Align(alignment: Alignment.centerRight, child: actions),
             ],
-          ),
-        ],
-      ),
+          );
+        }
+        return Row(children: [...lead, const SizedBox(width: 12), actions]);
+      }),
     );
   }
 
@@ -1076,39 +1104,44 @@ class _PatientsScreenState extends State<PatientsScreen> {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        Row(
-          children: [
-            Expanded(
-                child: _StatTile(
-                    icon: Icons.event_note_rounded,
-                    color: AppColors.primary,
-                    value: '${_selSessions.length}',
-                    label: 'Therapy sessions')),
-            const SizedBox(width: 14),
-            Expanded(
-                child: _StatTile(
-                    icon: Icons.fitness_center_rounded,
-                    color: const Color(0xFF7C5CDB),
-                    value: '${results.length}',
-                    label: 'Strength tests')),
-            const SizedBox(width: 14),
-            Expanded(
-                child: _StatTile(
-                    icon: Icons.trending_up_rounded,
-                    color: AppColors.mint,
-                    value: best == null ? '–' : '${best.toStringAsFixed(1)} kg',
-                    label: 'Best peak force')),
-            const SizedBox(width: 14),
-            Expanded(
-                child: _StatTile(
-                    icon: Icons.event_available_rounded,
-                    color: const Color(0xFFF08A24),
-                    value: last == null ? '–' : _short.format(last),
-                    label: 'Last session')),
-          ],
+        _Pair(
+          compact: _compact,
+          grid: true,
+          child: Row(
+            children: [
+              Expanded(
+                  child: _StatTile(
+                      icon: Icons.event_note_rounded,
+                      color: AppColors.primary,
+                      value: '${_selSessions.length}',
+                      label: 'Therapy sessions')),
+              const SizedBox(width: 14),
+              Expanded(
+                  child: _StatTile(
+                      icon: Icons.fitness_center_rounded,
+                      color: const Color(0xFF7C5CDB),
+                      value: '${results.length}',
+                      label: 'Strength tests')),
+              const SizedBox(width: 14),
+              Expanded(
+                  child: _StatTile(
+                      icon: Icons.trending_up_rounded,
+                      color: AppColors.mint,
+                      value: best == null ? '–' : '${best.toStringAsFixed(1)} kg',
+                      label: 'Best peak force')),
+              const SizedBox(width: 14),
+              Expanded(
+                  child: _StatTile(
+                      icon: Icons.event_available_rounded,
+                      color: const Color(0xFFF08A24),
+                      value: last == null ? '–' : _short.format(last),
+                      label: 'Last session')),
+            ],
+          ),
         ),
         const SizedBox(height: 14),
-        IntrinsicHeight(
+        _Pair(
+          compact: _compact,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1351,16 +1384,16 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 )
               : Column(
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
                       child: Row(
                         children: [
-                          Expanded(flex: 3, child: _Th('Date')),
-                          Expanded(flex: 2, child: _Th('Test')),
-                          Expanded(flex: 2, child: _Th('Duration')),
-                          Expanded(flex: 2, child: _Th('Peak')),
-                          Expanded(flex: 4, child: _Th('Per channel (peak)')),
-                          Expanded(flex: 2, child: _Th('Status')),
+                          const Expanded(flex: 3, child: _Th('Date')),
+                          const Expanded(flex: 2, child: _Th('Test')),
+                          const Expanded(flex: 2, child: _Th('Duration')),
+                          const Expanded(flex: 2, child: _Th('Peak')),
+                          if (!_compact) const Expanded(flex: 4, child: _Th('Per channel (peak)')),
+                          const Expanded(flex: 2, child: _Th('Status')),
                         ],
                       ),
                     ),
@@ -1383,17 +1416,18 @@ class _PatientsScreenState extends State<PatientsScreen> {
                                 flex: 2,
                                 child: Text('${r.peakKg.toStringAsFixed(1)} kg',
                                     style: _td.copyWith(fontWeight: FontWeight.w700))),
-                            Expanded(
-                              flex: 4,
-                              child: Text(
-                                r.channels
-                                    .map((c) => '${c.label} ${c.peakKg.toStringAsFixed(1)}')
-                                    .join('  ·  '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: _td.copyWith(color: AppColors.muted),
+                            if (!_compact)
+                              Expanded(
+                                flex: 4,
+                                child: Text(
+                                  r.channels
+                                      .map((c) => '${c.label} ${c.peakKg.toStringAsFixed(1)}')
+                                      .join('  ·  '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: _td.copyWith(color: AppColors.muted),
+                                ),
                               ),
-                            ),
                             Expanded(
                               flex: 2,
                               child: Align(
@@ -1422,6 +1456,45 @@ class _PatientsScreenState extends State<PatientsScreen> {
 // =========================================================================
 // Small building blocks
 // =========================================================================
+
+/// Lays a Row out as is on wide panes. On compact panes the Row's children
+/// are stacked (or put in a 2-column grid with [grid]) so nothing overflows.
+class _Pair extends StatelessWidget {
+  final bool compact;
+  final bool grid;
+  final Row child;
+  const _Pair({required this.compact, required this.child, this.grid = false});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!compact) return grid ? child : IntrinsicHeight(child: child);
+    final items = [
+      for (final w in child.children)
+        if (w is! SizedBox) (w is Expanded ? w.child : w),
+    ];
+    if (grid) {
+      final rows = <Widget>[];
+      for (var i = 0; i < items.length; i += 2) {
+        if (rows.isNotEmpty) rows.add(const SizedBox(height: 12));
+        rows.add(Row(children: [
+          Expanded(child: items[i]),
+          const SizedBox(width: 12),
+          Expanded(child: i + 1 < items.length ? items[i + 1] : const SizedBox()),
+        ]));
+      }
+      return Column(children: rows);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(height: 14),
+          items[i],
+        ],
+      ],
+    );
+  }
+}
 
 class _Avatar extends StatelessWidget {
   final String initials;
@@ -1581,9 +1654,13 @@ class _Panel extends StatelessWidget {
             height: 40,
             child: Row(
               children: [
-                Text(title,
-                    style:
-                        const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                Flexible(
+                  child: Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                ),
                 const Spacer(),
                 if (action != null) action!,
               ],

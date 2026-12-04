@@ -187,13 +187,13 @@ class HomeScreen extends StatelessWidget {
     ];
     if (!wide) {
       return Column(children: [
-        start,
+        SizedBox(height: 250, child: start),
         const SizedBox(height: 14),
-        for (final c in small) ...[c, const SizedBox(height: 14)],
+        for (final c in small) ...[SizedBox(height: 104, child: c), const SizedBox(height: 14)],
       ]);
     }
     return SizedBox(
-      height: 270,
+      height: 290,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
