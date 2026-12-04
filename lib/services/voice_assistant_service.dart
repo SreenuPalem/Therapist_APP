@@ -507,7 +507,7 @@ class VoiceAssistantService {
 
       }
 
-      await _speak('Opening Bluetooth devices. Select your BloomRehab device to connect.');
+      await _speak('Opening Bluetooth devices. Select your Therabot device to connect.');
 
       final navigator = appNavigatorKey.currentState;
 

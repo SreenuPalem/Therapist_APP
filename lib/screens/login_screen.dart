@@ -316,15 +316,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _logoPill() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.94),
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: AppShadows.card,
-      ),
-      child: Image.asset('assets/anthera_logo.png', height: 30),
-    );
+    return const TherabotBrand(logoHeight: 30, onImage: true);
   }
 
   Widget _formCard() {
@@ -450,7 +442,7 @@ class _LoginScreenState extends State<LoginScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
-                  'New to BloomRehab?',
+                  'New to Therabot?',
                   style: TextStyle(
                     color: AppColors.muted,
                     fontWeight: FontWeight.w600,

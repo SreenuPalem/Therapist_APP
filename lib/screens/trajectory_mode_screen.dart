@@ -12,7 +12,7 @@ import '../widgets/app_ui.dart';
 import '../widgets/motion_session_ui.dart';
 
 /// A trajectory waypoint. Coordinates are in cm, matching the existing
-/// BloomRehab trajectory/BLE interface.
+/// Therabot trajectory/BLE interface.
 class TrajectoryPoint {
   final double x;
   final double y;

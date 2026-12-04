@@ -802,7 +802,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
 
   Future<void> _handleConnect() async {
     await _speak(
-      'Opening Bluetooth devices. Select your BloomRehab device to connect.',
+      'Opening Bluetooth devices. Select your Therabot device to connect.',
     );
 
     if (!mounted) return;
@@ -1078,7 +1078,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
 
                           const Text(
 
-                            'BloomRehab Device',
+                            'Therabot Device',
 
                             style: TextStyle(
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/ble_link.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_ui.dart';
 
 import 'free_mode_screen.dart';
 import 'play_motion_list_screen.dart';
@@ -189,24 +190,7 @@ class _TopBar extends StatelessWidget {
     final tone = connected ? AppColors.success : AppColors.danger;
     return Row(
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(AppRadii.md),
-            boxShadow: AppShadows.card,
-          ),
-          child: Image.asset('assets/anthera_logo.png', height: 26),
-        ),
-        const SizedBox(width: 12),
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('BloomRehab',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink)),
-            Text('Therabot control', style: TextStyle(fontSize: 12, color: AppColors.muted)),
-          ],
-        ),
+        const TherabotBrand(),
         const Spacer(),
         Container(
           padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
@@ -273,7 +257,7 @@ class _Hero extends StatelessWidget {
             children: [
               Icon(Icons.auto_awesome_rounded, size: 14, color: AppColors.primary),
               SizedBox(width: 6),
-              Text('THERABOT REHAB SESSION',
+              Text('ANTHERA DYNAMICS · THERABOT',
                   style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,

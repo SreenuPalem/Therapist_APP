@@ -165,157 +165,197 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
-        leading: const BackButton(),
-        title: const Text('Create Account'),
+  Widget _specialization() {
+    return DropdownButtonFormField<String>(
+      value: specialization,
+      decoration: const InputDecoration(
+        labelText: 'Specialization',
+        prefixIcon: Icon(Icons.medical_information_outlined),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      items: const [
+        DropdownMenuItem(value: 'Physiotherapy', child: Text('Physiotherapy')),
+        DropdownMenuItem(value: 'Occupational Therapy', child: Text('Occupational Therapy')),
+        DropdownMenuItem(value: 'Neuro Rehab', child: Text('Neuro Rehab')),
+      ],
+      onChanged: loading
+          ? null
+          : (value) {
+              if (value == null) return;
+              setState(() => specialization = value);
+            },
+    );
+  }
+
+  Widget _pair(Widget a, Widget b, bool wide) {
+    if (!wide) return Column(children: [a, b]);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [Expanded(child: a), const SizedBox(width: 14), Expanded(child: b)],
+    );
+  }
+
+  Widget _form(bool wide) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Create your account',
+            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.6)),
+        const SizedBox(height: 6),
+        const Text('Register as a therapist to manage patients and Therabot sessions.',
+            style: TextStyle(fontSize: 14.5, color: AppColors.muted)),
+        const SizedBox(height: 26),
+        const _GroupLabel('About you'),
+        _field(nameCtrl, 'Full Name', Icons.person_outline),
+        _pair(
+          _field(mobileCtrl, 'Mobile Number', Icons.phone_iphone, type: TextInputType.phone),
+          _field(emailCtrl, 'Email (Optional)', Icons.email_outlined, type: TextInputType.emailAddress),
+          wide,
+        ),
+        _pair(
+          _field(passwordCtrl, 'Password', Icons.lock_outline,
+              obscure: obscure1, toggle: () => setState(() => obscure1 = !obscure1)),
+          _field(confirmCtrl, 'Confirm Password', Icons.lock_outline,
+              obscure: obscure2, toggle: () => setState(() => obscure2 = !obscure2)),
+          wide,
+        ),
+        const SizedBox(height: 8),
+        const _GroupLabel('Practice'),
+        _pair(
+          _field(clinicCtrl, 'Clinic / Hospital Name', Icons.local_hospital_outlined),
+          _field(licenseCtrl, 'License / Registration No.', Icons.badge_outlined),
+          wide,
+        ),
+        _specialization(),
+        const SizedBox(height: 26),
+        SizedBox(
+          height: 54,
+          child: ElevatedButton(
+            onPressed: loading ? null : _register,
+            child: loading
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Text('Create Account'),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text('Already have an account? ', style: TextStyle(color: AppColors.muted)),
+            GestureDetector(
+              onTap: () => Navigator.of(context).pop(),
+              child: const Text('Sign in',
+                  style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _brandPanel() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadii.xl),
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          const BrandHero(
-            eyebrow: 'Anthera Dynamics',
-            title: 'Register as a Therapist',
-            subtitle: 'Create your account to manage patients and Therabot sessions.',
-            icon: Icons.medical_services_outlined,
-          ),
-
-          const SizedBox(height: 24),
-
-          _field(
-            nameCtrl,
-            'Full Name',
-            Icons.person_outline,
-          ),
-
-          _field(
-            mobileCtrl,
-            'Mobile Number',
-            Icons.phone_iphone,
-            type: TextInputType.phone,
-          ),
-
-          _field(
-            emailCtrl,
-            'Email (Optional)',
-            Icons.email_outlined,
-            type: TextInputType.emailAddress,
-          ),
-
-          _field(
-            passwordCtrl,
-            'Password',
-            Icons.lock_outline,
-            obscure: obscure1,
-            toggle: () {
-              setState(() {
-                obscure1 = !obscure1;
-              });
-            },
-          ),
-
-          _field(
-            confirmCtrl,
-            'Confirm Password',
-            Icons.lock_outline,
-            obscure: obscure2,
-            toggle: () {
-              setState(() {
-                obscure2 = !obscure2;
-              });
-            },
-          ),
-
-          _field(
-            clinicCtrl,
-            'Clinic / Hospital Name',
-            Icons.local_hospital_outlined,
-          ),
-
-          _field(
-            licenseCtrl,
-            'License / Registration No.',
-            Icons.badge_outlined,
-          ),
-
-          DropdownButtonFormField<String>(
-            value: specialization,
-            decoration: const InputDecoration(
-              labelText: 'Specialization',
-              prefixIcon: Icon(
-                Icons.medical_information_outlined,
+          Image.asset('assets/therabot-pro.png', fit: BoxFit.cover, alignment: const Alignment(0.2, -0.2)),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x00FFFFFF), Color(0x00FFFFFF), Color(0xF2FFFFFF)],
+                stops: [0, 0.5, 1],
               ),
             ),
-            items: const [
-              DropdownMenuItem(
-                value: 'Physiotherapy',
-                child: Text('Physiotherapy'),
-              ),
-              DropdownMenuItem(
-                value: 'Occupational Therapy',
-                child: Text('Occupational Therapy'),
-              ),
-              DropdownMenuItem(
-                value: 'Neuro Rehab',
-                child: Text('Neuro Rehab'),
-              ),
-            ],
-            onChanged: loading
-                ? null
-                : (value) {
-                    if (value == null) return;
-
-                    setState(() {
-                      specialization = value;
-                    });
-                  },
           ),
-
-          const SizedBox(height: 24),
-
-          SizedBox(
-            height: 54,
-            child: ElevatedButton(
-              onPressed: loading ? null : _register,
-              child: loading
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('Register'),
+          const Positioned(left: 24, top: 24, child: TherabotBrand(logoHeight: 26, onImage: true)),
+          const Positioned(
+            left: 28,
+            right: 28,
+            bottom: 28,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Join the Therabot care team',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.5)),
+                SizedBox(height: 6),
+                Text('Robotic rehabilitation by Anthera Dynamics. Guide, record and measure every session.',
+                    style: TextStyle(fontSize: 14, height: 1.4, color: AppColors.inkSoft)),
+              ],
             ),
-          ),
-
-          const SizedBox(height: 16),
-
-          Row(
-            mainAxisAlignment:
-                MainAxisAlignment.center,
-            children: [
-              const Text(
-                'Already have an account? ',
-              ),
-              GestureDetector(
-                onTap: () =>
-                    Navigator.of(context).pop(),
-                child: const Text(
-                  'Login',
-                  style: TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: LayoutBuilder(builder: (context, c) {
+          final wide = c.maxWidth >= 900;
+          final back = Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              style: IconButton.styleFrom(backgroundColor: Colors.white),
+              icon: const Icon(Icons.arrow_back_rounded, color: AppColors.ink),
+            ),
+          );
+          if (!wide) {
+            return ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Row(children: [back, const Spacer(), const TherabotBrand(logoHeight: 24)]),
+                const SizedBox(height: 20),
+                _form(false),
+              ],
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              children: [
+                Expanded(flex: 5, child: _brandPanel()),
+                const SizedBox(width: 36),
+                Expanded(
+                  flex: 6,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(0, 4, 20, 20),
+                    children: [
+                      back,
+                      const SizedBox(height: 18),
+                      _form(true),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}
+
+class _GroupLabel extends StatelessWidget {
+  final String text;
+  const _GroupLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(text.toUpperCase(),
+          style: const TextStyle(
+              fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primary, letterSpacing: 1.2)),
     );
   }
 }

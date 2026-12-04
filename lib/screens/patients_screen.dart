@@ -239,15 +239,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: _buildLogo(),
-          ),
+          const TherabotBrand(logoHeight: 26),
           const Spacer(),
           _headerIcon(
             Icons.notifications_none_rounded,

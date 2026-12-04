@@ -470,3 +470,50 @@ class MetricTile extends StatelessWidget {
     );
   }
 }
+
+/// Therabot by Anthera Dynamics brand mark: company logo, then the product
+/// name. Used in page headers in place of the old app name.
+class TherabotBrand extends StatelessWidget {
+  final double logoHeight;
+  final bool onImage;
+
+  const TherabotBrand({super.key, this.logoHeight = 28, this.onImage = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 7, 16, 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(onImage ? 0.94 : 1),
+        borderRadius: BorderRadius.circular(AppRadii.md + 2),
+        boxShadow: AppShadows.card,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset('assets/anthera_logo.png', height: logoHeight),
+          Container(
+            width: 1,
+            height: logoHeight + 4,
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            color: AppColors.border,
+          ),
+          ShaderMask(
+            shaderCallback: (r) => const LinearGradient(
+              colors: [AppColors.primary, AppColors.sky, AppColors.mint],
+            ).createShader(r),
+            child: Text(
+              'THERABOT',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: logoHeight * 0.62,
+                fontWeight: FontWeight.w800,
+                letterSpacing: logoHeight * 0.1,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
