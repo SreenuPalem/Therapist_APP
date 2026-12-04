@@ -74,6 +74,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
   String? _selectedId;
   bool _showProfileOnNarrow = false;
 
+  /// True when the patient list is a narrow side column (tablet portrait).
+  bool _slim = false;
+
   List<SavedMotion> _motions = [];
   List<StrengthTestResult> _results = [];
   List<TherapySession> _sessions = [];
@@ -401,18 +404,23 @@ class _PatientsScreenState extends State<PatientsScreen> {
             final selected = _selected(all);
             return LayoutBuilder(builder: (context, c) {
               final wide = c.maxWidth >= 980;
+              // Keep the patient list beside the details whenever there is
+              // room (also in tablet portrait), like the Play Motion library.
+              final split = c.maxWidth >= 600;
+              final listW = c.maxWidth >= 1200 ? 400.0 : (wide ? 330.0 : 250.0);
+              _slim = listW < 300;
               return Column(
                 children: [
                   _header(all.length, wide),
                   Expanded(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(wide ? 24 : 14, 4, wide ? 24 : 14, wide ? 20 : 12),
-                      child: wide
+                      child: split
                           ? Row(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                SizedBox(width: c.maxWidth >= 1200 ? 400 : 330, child: _listPane(all)),
-                                const SizedBox(width: 20),
+                                SizedBox(width: listW, child: _listPane(all)),
+                                SizedBox(width: wide ? 20 : 12),
                                 Expanded(
                                     child:
                                         selected == null ? _emptyProfile(all.isEmpty) : _profile(selected)),
@@ -524,7 +532,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 16, 0),
+            padding: EdgeInsets.fromLTRB(_slim ? 16 : 20, _slim ? 14 : 18, _slim ? 10 : 16, 0),
             child: Row(
               children: [
                 Expanded(
@@ -543,7 +551,14 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 _countBadge(all.length),
                   ]),
                 ),
-                if (!_analytics)
+                if (!_analytics && _slim)
+                  IconButton.filled(
+                    tooltip: 'Add patient',
+                    onPressed: () => _openEditor(),
+                    style: IconButton.styleFrom(backgroundColor: AppColors.primary),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
+                  )
+                else if (!_analytics)
                   FilledButton.icon(
                     onPressed: () => _openEditor(),
                     icon: const Icon(Icons.add_rounded, size: 18),
@@ -560,12 +575,12 @@ class _PatientsScreenState extends State<PatientsScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            padding: EdgeInsets.fromLTRB(_slim ? 12 : 16, 14, _slim ? 12 : 16, 10),
             child: TextField(
               controller: _search,
               onChanged: (v) => setState(() => _query = v),
               decoration: InputDecoration(
-                hintText: 'Search name, ID, phone or condition',
+                hintText: _slim ? 'Search patients' : 'Search name, ID, phone or condition',
                 prefixIcon: const Icon(Icons.search_rounded, color: AppColors.muted),
                 suffixIcon: _query.isEmpty
                     ? null
@@ -592,13 +607,13 @@ class _PatientsScreenState extends State<PatientsScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: _slim ? 12 : 16),
             child: _Segmented<_ListTab>(
               value: _listTab,
-              items: const {
+              items: {
                 _ListTab.recent: 'Recent',
                 _ListTab.all: 'All',
-                _ListTab.favourites: 'Favourites',
+                _ListTab.favourites: _slim ? 'Starred' : 'Favourites',
               },
               onChanged: (t) => setState(() => _listTab = t),
             ),
@@ -691,8 +706,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
           padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
           child: Row(
             children: [
-              _Avatar(initials: _initials(p.name), color: color, size: 44),
-              const SizedBox(width: 12),
+              _Avatar(initials: _initials(p.name), color: color, size: _slim ? 38 : 44),
+              SizedBox(width: _slim ? 10 : 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -710,7 +725,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                   ],
                 ),
               ),
-              Column(
+              if (!_slim) Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   const Text('Last session', style: TextStyle(fontSize: 10.5, color: AppColors.faint)),
