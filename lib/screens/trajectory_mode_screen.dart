@@ -1158,10 +1158,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       return;
     }
 
-    if (!_generatedReady) {
-      _generatePath();
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-    }
 
 
     final execution = _executionPoints;
@@ -1404,8 +1400,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       _captureCount = _points.where((p) => p.captured).length;
       _completed = 0;
     });
-    _generatePath();
-    setState(() => _status = '"${e.name}" loaded into the point editor.');
+    setState(() => _status = '"${e.name}" loaded • ${_points.length} points, sent exactly as saved.');
   }
 
   Future<void> _runSession() async {
@@ -1467,13 +1462,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             ..clear()
             ..addAll(e.points);
           _captureCount = _points.where((p) => p.captured).length;
-          _analysis = PathPlanner.analyze(
-            _points,
-            tolerance: _tolerance,
-            spacing: _spacingFor(_points),
-            smoothing: _smoothing,
-          );
-          _generatedReady = _analysis.generated.isNotEmpty;
           _status = '$tag • ${e.name} • sending ${exec.length} points...';
         });
 
@@ -1913,20 +1901,11 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         title: const Text('Trajectory Motion — Help'),
         content: const SingleChildScrollView(
           child: Text(
-            '1. Add waypoints manually or select From Free Mode.\\n\\n'
-            '2. For Free Mode capture, click Start Capturing. Move the device '
-            'in Free Mode and click Add Point for each waypoint. This screen '
-            'only reads FREE_POS; it does not start or change Free Mode.\\n\\n'
-            '3. Click Generate Path & Preview. The planner classifies the '
-            'points as LINE, ARC, or MIXED and generates a dense preview path.\\n\\n'
-            '4. Use tolerance, smoothing and point spacing to adjust the '
-            'preview.\\n\\n'
-            '5. Click Start Trajectory to send the generated path. Up to 150 '
-            'execution points can be sent to the device; if the generated path '
-            'is longer, it is resampled to 150 execution points.\\n\\n'
-            '6. Use Stop Trajectory at any time to stop the active motion. Sets, '
-            'repetitions and rest time are applied to the execution. '
-            'Saved trajectories keep the original input waypoints and settings.',
+            '1. Add points manually, or capture them from Free Mode with Start Capturing and Add Point.\n\n'
+            '2. Add the path as Motion 1, 2, ... and set mode, thresholds, speed, sets, reps and rest for each.\n\n'
+            '3. Press Start. Each motion is sent with exactly the points you placed (up to $maxExecutionPoints), '
+            'nothing is generated in between.\n\n'
+            '4. Use Stop at any time to stop the active motion.',
           ),
         ),
         actions: [
@@ -2691,10 +2670,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
               ),
             const SizedBox(height: 7),
             Text(
-              _generatedReady
-                  ? 'Generated preview: ${_analysis.generated.length} points • '
-                      'device execution: ${_executionPoints.length} points'
-                  : 'Input waypoints are kept exactly as entered/captured.',
+              '${_points.length} points • sent to the device exactly as placed, nothing added in between.',
               style: const TextStyle(
                 fontSize: 9.5,
                 color: AppColors.muted,
