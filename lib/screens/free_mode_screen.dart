@@ -13,9 +13,18 @@ import '../widgets/app_ui.dart';
 class FreeModeScreen extends StatefulWidget {
   final String patientName;
 
+  /// 'free', 'restricted' or 'motion' (Play in Motion) to preselect a mode.
+  final String? initialMode;
+
+  /// When true (session cart), Continue after homing closes this page
+  /// instead of reopening the dashboard.
+  final bool popOnDone;
+
   const FreeModeScreen({
     super.key,
     required this.patientName,
+    this.initialMode,
+    this.popOnDone = false,
   });
 
   @override
@@ -83,6 +92,8 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
   @override
   void initState() {
     super.initState();
+    _restricted = widget.initialMode == 'restricted';
+    _motionFree = widget.initialMode == 'motion';
     _loadSavedMotions();
     UnityPositionLink.instance.status.listen((status) {
       if (!mounted) return;
@@ -612,6 +623,10 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                       onPressed: () {
                         Navigator.of(dialogContext).pop();
 
+                        if (widget.popOnDone) {
+                          Navigator.of(context).pop(true);
+                          return;
+                        }
                         Navigator.of(context).pushAndRemoveUntil(
   MaterialPageRoute(
     builder: (_) => DashboardScreen(

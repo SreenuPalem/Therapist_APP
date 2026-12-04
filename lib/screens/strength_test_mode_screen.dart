@@ -15,14 +15,22 @@ enum _StrengthTest { isometric, isokinetic, elastic }
 /// Only the selected test is built, so switching type disposes the previous
 /// one, which stops it on the device exactly as leaving its page used to.
 class StrengthTestModeScreen extends StatefulWidget {
-  const StrengthTestModeScreen({super.key});
+  /// 'isometric', 'isokinetic' or 'elastic' to open that test directly.
+  final String? initialTest;
+
+  const StrengthTestModeScreen({super.key, this.initialTest});
 
   @override
   State<StrengthTestModeScreen> createState() => _StrengthTestModeScreenState();
 }
 
 class _StrengthTestModeScreenState extends State<StrengthTestModeScreen> {
-  _StrengthTest? _selected;
+  late _StrengthTest? _selected = switch (widget.initialTest) {
+    'isometric' => _StrengthTest.isometric,
+    'isokinetic' => _StrengthTest.isokinetic,
+    'elastic' => _StrengthTest.elastic,
+    _ => null,
+  };
 
   static const _info = {
     _StrengthTest.isometric: (

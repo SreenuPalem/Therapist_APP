@@ -528,8 +528,31 @@ class _TrajSessionEntry {
       : points = List.unmodifiable(points);
 }
 
+/// One saved path plus its settings, used to open Trajectory with a ready
+/// session (from the session cart on the dashboard).
+class TrajectoryPlanItem {
+  final String name;
+  final List<TrajectoryPoint> points;
+  final MotionSettings settings;
+  const TrajectoryPlanItem(this.name, this.points, this.settings);
+}
+
 class TrajectoryModeScreen extends StatefulWidget {
-  const TrajectoryModeScreen({super.key});
+  /// Motions to put in the session when the page opens.
+  final List<TrajectoryPlanItem> initialPlan;
+
+  /// Start running [initialPlan] as soon as the page opens.
+  final bool autoStart;
+
+  /// Close the page (returning true) once the session completes.
+  final bool closeWhenDone;
+
+  const TrajectoryModeScreen({
+    super.key,
+    this.initialPlan = const [],
+    this.autoStart = false,
+    this.closeWhenDone = false,
+  });
 
   @override
   State<TrajectoryModeScreen> createState() => _TrajectoryModeScreenState();
@@ -619,7 +642,23 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     _lineSub = BleLink.instance.lines.listen(_handleLine);
     _freeSub = BleLink.instance.freePositions.listen(_handleFreePosition);
     _loadSaved();
+    for (final p in widget.initialPlan) {
+      _session.add(_TrajSessionEntry(p.name, p.points, p.settings.copy()));
+    }
+    if (widget.autoStart && _session.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await _runSession();
+        if (mounted && widget.closeWhenDone && _lastRunCompleted) {
+          await Future<void>.delayed(const Duration(milliseconds: 1500));
+          if (mounted) Navigator.of(context).pop(true);
+        }
+      });
+    }
   }
+
+  /// True when the last session ran every motion without being stopped.
+  bool _lastRunCompleted = false;
 
   @override
   void dispose() {
@@ -1433,6 +1472,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       plans.add(exec);
     }
 
+    _lastRunCompleted = false;
     setState(() {
       _sessionRunning = true;
       _sessionStopRequested = false;
@@ -1529,6 +1569,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         }
       }
       if (!mounted) return;
+      _lastRunCompleted = !_sessionStopRequested;
       setState(() {
         _status = _sessionStopRequested
             ? 'Session stopped.'

@@ -22,10 +22,15 @@ class PlayingMotionScreen
   /// restSeconds, which is the rest between sets.
   final int restBetweenMotions;
 
+  /// When true (session cart), the page closes by itself shortly after the
+  /// last motion completes and returns true.
+  final bool closeWhenDone;
+
   const PlayingMotionScreen({
     super.key,
     required this.configurations,
     required this.restBetweenMotions,
+    this.closeWhenDone = false,
   });
 
   @override
@@ -121,6 +126,13 @@ class _PlayingMotionScreenState
     _motionRestTimer?.cancel();
 
     super.dispose();
+  }
+
+  void _closeIfDone() {
+    if (!widget.closeWhenDone) return;
+    Future.delayed(const Duration(milliseconds: 1500), () {
+      if (mounted && completed) Navigator.of(context).pop(true);
+    });
   }
 
   /// Saves this session to the active patient's history.
@@ -430,6 +442,7 @@ class _PlayingMotionScreenState
         status =
             'All motions completed';
       });
+      _closeIfDone();
 
       return;
     }
@@ -531,6 +544,7 @@ class _PlayingMotionScreenState
         completed = true;
         _finishLog();
       });
+      _closeIfDone();
 
       return;
     }

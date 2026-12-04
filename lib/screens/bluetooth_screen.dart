@@ -762,6 +762,7 @@ class _BluetoothScreenState extends State<BluetoothScreen>
       MaterialPageRoute(
         builder: (_) => DashboardScreen(
           patientName: widget.patientName,
+          therapistName: widget.therapistName,
         ),
       ),
       (route) => false,
