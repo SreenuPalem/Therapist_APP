@@ -1099,11 +1099,10 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
 
   /// User-defined waypoints remain limited to 20.
   /// The generated path sent to the device can contain up to 150 points.
+  /// The exact points the therapist placed. No extra points are generated
+  /// or smoothed in between; the robot gets the waypoints as given.
   List<TrajectoryPoint> get _executionPoints {
-    final source =
-        _generatedReady && _analysis.generated.isNotEmpty
-            ? _analysis.generated
-            : _points;
+    final source = _points;
 
     if (source.length <= maxExecutionPoints) return source;
 
@@ -1164,10 +1163,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 30));
     }
 
-    if (!_analysis.valid && _points.length > 1) {
-      _show('Generate a valid path before sending to the device.');
-      return;
-    }
 
     final execution = _executionPoints;
     if (execution.isEmpty) {
@@ -1280,20 +1275,9 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
   /// path options and limited to [maxExecutionPoints]. Returns null when the
   /// path cannot be generated.
   List<TrajectoryPoint>? _executionFor(List<TrajectoryPoint> pts) {
-    if (pts.isEmpty) return null;
-    final a = PathPlanner.analyze(
-      pts,
-      tolerance: _tolerance,
-      spacing: _spacingFor(pts),
-      smoothing: _smoothing,
-    );
-    if (!a.valid && pts.length > 1) return null;
-    final source = a.generated.isNotEmpty ? a.generated : pts;
-    if (source.length <= maxExecutionPoints) return source;
-    return List.generate(maxExecutionPoints, (i) {
-      final t = i / (maxExecutionPoints - 1);
-      return source[(t * (source.length - 1)).round()];
-    });
+    // Send exactly the points that were placed, nothing generated.
+    if (pts.isEmpty || pts.length > maxExecutionPoints) return null;
+    return List<TrajectoryPoint>.of(pts);
   }
 
   MotionSettings _newSessionSettings({SavedTrajectory? from}) {
@@ -1321,7 +1305,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       return;
     }
     if (_executionFor(_points) == null) {
-      _show('This path cannot be generated. Add more points or adjust the tolerance.');
+      _show('This path has no points to send.');
       return;
     }
     _addEntry(_TrajSessionEntry(
@@ -3361,20 +3345,11 @@ Future<List<SavedTrajectory>> loadSavedTrajectories() async {
   }
 }
 
-/// The path a trajectory sends to the device: generated through the same
-/// planner the Trajectory page uses, limited to [maxPoints] points.
+/// The points a saved trajectory sends to the device: exactly the points
+/// that were placed, with nothing generated in between.
 List<TrajectoryPoint> trajectoryDevicePoints(
   List<TrajectoryPoint> points, {
   int maxPoints = 150,
 }) {
-  if (points.length < 2) return List.of(points);
-  final total = PathPlanner.analyze(points, tolerance: 1.0, spacing: 1, smoothing: 'Medium').pathLength;
-  final spacing = (total / 55.0).clamp(0.25, 3.0).toDouble();
-  final a = PathPlanner.analyze(points, tolerance: 1.0, spacing: spacing, smoothing: 'Medium');
-  final source = a.generated.isNotEmpty ? a.generated : points;
-  if (source.length <= maxPoints) return source;
-  return List.generate(maxPoints, (i) {
-    final t = i / (maxPoints - 1);
-    return source[(t * (source.length - 1)).round()];
-  });
+  return points.length <= maxPoints ? List.of(points) : points.sublist(0, maxPoints);
 }

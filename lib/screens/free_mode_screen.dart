@@ -943,7 +943,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
           ),
         if (_selectedPath != null)
           Text(
-            '${_pathForDevice(_selectedPath!).length} path points will be sent. Force is projected onto the path; its ends are hard limits.',
+            'Exactly ${_pathForDevice(_selectedPath!).length} saved points will be sent, nothing added in between. Force is projected onto the path; its ends are hard limits.',
             style: const TextStyle(fontSize: 12, color: AppColors.muted),
           ),
       ],
