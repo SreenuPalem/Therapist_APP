@@ -26,7 +26,19 @@ class IsokineticTestScreen extends StatefulWidget {
   /// and Done return to the setup instead of closing the page).
   final bool embedded;
 
-  const IsokineticTestScreen({super.key, this.embedded = false});
+  /// Session cart: one motion with its sets, reps and rest; starts by itself
+  /// and closes the page (returning true) when the test completes.
+  final SavedMotion? presetMotion;
+  final MotionSettings? presetSettings;
+  final bool autoStart;
+
+  const IsokineticTestScreen({
+    super.key,
+    this.embedded = false,
+    this.presetMotion,
+    this.presetSettings,
+    this.autoStart = false,
+  });
 
   @override
   State<IsokineticTestScreen> createState() =>
@@ -134,6 +146,24 @@ class _IsokineticTestScreenState
         BleLink.instance.strengthSamples.listen(
       _onStrengthSample,
     );
+
+    final m = widget.presetMotion;
+    if (m != null) {
+      final s = (widget.presetSettings ?? MotionSettings()).copy()..restAfterSeconds = 0;
+      _setup.add(_IsoEntry(m, s));
+      if (widget.autoStart) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _startFromSetup();
+        });
+      }
+    }
+  }
+
+  void _closeIfDone() {
+    if (!widget.autoStart) return;
+    Future.delayed(const Duration(milliseconds: 1500), () {
+      if (mounted && completed) Navigator.of(context).pop(true);
+    });
   }
 
   @override
@@ -460,6 +490,7 @@ class _IsokineticTestScreenState
         completed = true;
         status = 'Test completed';
       });
+      _closeIfDone();
 
       return;
     }
@@ -544,6 +575,7 @@ class _IsokineticTestScreenState
         completed = true;
         playing = false;
       });
+      _closeIfDone();
       return;
     }
 

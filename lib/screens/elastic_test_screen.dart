@@ -27,7 +27,21 @@ class ElasticTestScreen extends StatefulWidget {
   /// True when shown inside the Strength Test page (no own app bar).
   final bool embedded;
 
-  const ElasticTestScreen({super.key, this.embedded = false});
+  /// Session cart: fill these in, start by itself, run for [runSeconds],
+  /// then stop and close the page (returning true).
+  final double? initialKg;
+  final double? incrementKg;
+  final bool autoStart;
+  final int? runSeconds;
+
+  const ElasticTestScreen({
+    super.key,
+    this.embedded = false,
+    this.initialKg,
+    this.incrementKg,
+    this.autoStart = false,
+    this.runSeconds,
+  });
 
   @override
   State<ElasticTestScreen> createState() => _ElasticTestScreenState();
@@ -86,6 +100,40 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
 
     // ELASTIC_STATUS,p1,p2,p3,t1,t2,t3 is forwarded by the ESP.
     _lineSub = BleLink.instance.lines.listen(_onLine);
+
+    if (widget.initialKg != null) _initialCtrl.text = widget.initialKg.toString();
+    if (widget.incrementKg != null) _incrementCtrl.text = widget.incrementKg.toString();
+    if (widget.autoStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _autoRun());
+    }
+  }
+
+  Timer? _autoTimer;
+  int? _autoLeft;
+
+  Future<void> _autoRun() async {
+    await _start();
+    if (!mounted || !_running) return;
+    final seconds = widget.runSeconds ?? 0;
+    if (seconds <= 0) return;
+    setState(() => _autoLeft = seconds);
+    _autoTimer = Timer.periodic(const Duration(seconds: 1), (t) async {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (!_running) {
+        t.cancel();
+        setState(() => _autoLeft = null);
+        return;
+      }
+      final left = (_autoLeft ?? 0) - 1;
+      setState(() => _autoLeft = left);
+      if (left > 0) return;
+      t.cancel();
+      await _stop();
+      if (mounted) Navigator.of(context).pop(true);
+    });
   }
 
   void _onLine(String line) {
@@ -225,6 +273,7 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
 
   @override
   void dispose() {
+    _autoTimer?.cancel();
     _sampleSub?.cancel();
     _lineSub?.cancel();
 

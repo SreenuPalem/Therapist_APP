@@ -10,6 +10,39 @@ import 'trajectory_mode_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
 
+/// Free Mode settings from a session step, so the page can start by itself.
+class FreeModePreset {
+  /// 'free', 'restricted' or 'motion' (Play in Motion).
+  final String mode;
+
+  /// M1 forward, M1 backward, M2 forward, M2 backward, M3 forward, M3 backward (kg).
+  final List<double> thresholds;
+
+  /// X, Y, Z limits in cm (Restricted).
+  final List<double> limitsCm;
+
+  /// Free / Restricted speed, 0.5 to 2.0.
+  final double speed;
+
+  /// Play in Motion speed, 0.5 to 20.
+  final double motionSpeed;
+
+  /// Saved trajectory name for Play in Motion.
+  final String? pathName;
+
+  final String unityIp;
+
+  const FreeModePreset({
+    required this.mode,
+    required this.thresholds,
+    this.limitsCm = const [15, 15, 15],
+    this.speed = 1.0,
+    this.motionSpeed = 2.0,
+    this.pathName,
+    this.unityIp = '192.168.0.14',
+  });
+}
+
 class FreeModeScreen extends StatefulWidget {
   final String patientName;
 
@@ -20,11 +53,22 @@ class FreeModeScreen extends StatefulWidget {
   /// instead of reopening the dashboard.
   final bool popOnDone;
 
+  /// Settings to fill in (session cart).
+  final FreeModePreset? preset;
+
+  /// With [preset]: start by itself, run for [runSeconds], stop and close
+  /// the page (returning true).
+  final bool autoStart;
+  final int? runSeconds;
+
   const FreeModeScreen({
     super.key,
     required this.patientName,
     this.initialMode,
     this.popOnDone = false,
+    this.preset,
+    this.autoStart = false,
+    this.runSeconds,
   });
 
   @override
@@ -94,6 +138,30 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     super.initState();
     _restricted = widget.initialMode == 'restricted';
     _motionFree = widget.initialMode == 'motion';
+    final p = widget.preset;
+    if (p != null) {
+      _restricted = p.mode == 'restricted';
+      _motionFree = p.mode == 'motion';
+      final ctrls = [
+        _m1ForwardController, _m1BackwardController,
+        _m2ForwardController, _m2BackwardController,
+        _m3ForwardController, _m3BackwardController,
+      ];
+      for (var i = 0; i < 6 && i < p.thresholds.length; i++) {
+        ctrls[i].text = p.thresholds[i].toString();
+      }
+      if (p.limitsCm.length == 3) {
+        _xLimitController.text = p.limitsCm[0].toString();
+        _yLimitController.text = p.limitsCm[1].toString();
+        _zLimitController.text = p.limitsCm[2].toString();
+      }
+      _freeSpeed = p.speed.clamp(0.5, 2.0).toDouble();
+      _motionSpeed = p.motionSpeed.clamp(0.5, 20.0).toDouble();
+      _unityIpController.text = p.unityIp;
+      if (widget.autoStart) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _autoRun());
+      }
+    }
     _loadSavedMotions();
     UnityPositionLink.instance.status.listen((status) {
       if (!mounted) return;
@@ -120,8 +188,70 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     });
   }
 
+  // ------------------------------------------------------------
+  // Session cart: start with the preset, run for a set time, then stop.
+  // ------------------------------------------------------------
+
+  Timer? _autoTimer;
+  int? _autoLeft;
+
+  Future<void> _autoRun() async {
+    if (_motionFree) {
+      await _loadSavedMotions();
+      final name = widget.preset?.pathName;
+      final match = _savedPaths.where((t) => t.name == name);
+      if (mounted) setState(() => _selectedPath = match.isEmpty ? null : match.first);
+      if (!mounted) return;
+      await _startMotionFreeMode();
+    } else {
+      await _startFreeMode();
+    }
+    if (!mounted || !_running) return;
+    final seconds = widget.runSeconds ?? 0;
+    if (seconds <= 0) return;
+    setState(() => _autoLeft = seconds);
+    _autoTimer = Timer.periodic(const Duration(seconds: 1), (t) async {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (!_running) {
+        // Stopped by hand: keep the page open.
+        t.cancel();
+        setState(() => _autoLeft = null);
+        return;
+      }
+      final left = (_autoLeft ?? 0) - 1;
+      setState(() => _autoLeft = left);
+      if (left > 0) return;
+      t.cancel();
+      if (_motionFree) {
+        await _stopMotionFreeMode();
+      } else {
+        await _stopFreeMode();
+      }
+      if (mounted && !_running) Navigator.of(context).pop(true);
+    });
+  }
+
   @override
   void dispose() {
+    _autoTimer?.cancel();
+    // Leaving a session step while it runs stops it, with the same
+    // commands as the Stop button.
+    if (widget.preset != null && _running) {
+      final motion = _motionFree;
+      unawaited(() async {
+        try {
+          if (motion) {
+            await BleLink.instance.stopMotionFreeMode();
+          } else {
+            await BleLink.instance.stopFreeMode();
+          }
+          await UnityPositionLink.instance.stop();
+        } catch (_) {}
+      }());
+    }
     _endLog();
     _positionSub?.cancel();
     super.dispose();
@@ -1237,6 +1367,16 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
           ],
         ),
         actions: [
+          if (_autoLeft != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Center(
+                child: StatusPill(
+                  label: 'Auto stop in ${_autoLeft! ~/ 60}:${(_autoLeft! % 60).toString().padLeft(2, '0')}',
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 14),
             child: Center(

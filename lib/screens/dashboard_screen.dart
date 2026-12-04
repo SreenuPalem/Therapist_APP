@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../models/motion.dart';
@@ -9,10 +10,14 @@ import '../services/ble_link.dart';
 import '../services/motion_storage.dart';
 import '../services/patient_store.dart';
 import '../services/session_log.dart';
+import '../services/unity_position_link.dart';
 import '../theme/app_theme.dart';
 import '../widgets/motion_session_ui.dart';
+import 'elastic_test_screen.dart';
 import 'free_mode_screen.dart';
 import 'home_screen.dart';
+import 'isokinetic_test_screen.dart';
+import 'isometric_test_screen.dart';
 import 'play_motion_configure_screen.dart';
 import 'play_motion_list_screen.dart';
 import 'playing_motion_screen.dart';
@@ -22,13 +27,12 @@ import 'trajectory_mode_screen.dart';
 
 enum _Section { dashboard, sessions, patients, library, reports }
 
-/// Quick modes in the card row. Each opens inside the dashboard, below the
-/// cards, so the page never changes.
-enum _Quick { build, play, trajectory, free, strength }
+/// Single modes on the Dashboard overview. Each opens inside the page.
+enum _Quick { none, play, trajectory, free, strength }
 
-/// Therapy dashboard: build a session cart from the app's modes and run it
-/// step by step, or open one mode on its own. Everything opens inside this
-/// page; the side menu and the mode cards stay in place.
+/// Therapy dashboard. "Sessions" is the Build Session page: pick modes,
+/// set each step up on the right, and run the whole session. Every mode
+/// opens inside this page; the side menu stays in place.
 class DashboardScreen extends StatefulWidget {
   final String patientName;
   final String therapistName;
@@ -45,19 +49,20 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey<NavigatorState> _nav = GlobalKey<NavigatorState>();
+  final GlobalKey<NavigatorState> _runNav = GlobalKey<NavigatorState>();
   final GlobalKey<NavigatorState> _libNav = GlobalKey<NavigatorState>();
 
-  /// Bumped on every change so the cart (inside the nested navigator) redraws.
+  /// Bumped on every change so pages inside nested navigators redraw.
   final ValueNotifier<int> _tick = ValueNotifier(0);
 
-  _Section _section = _Section.dashboard;
-  _Quick _quick = _Quick.build;
+  _Section _section = _Section.sessions;
+  _Quick _quick = _Quick.none;
   int _visit = 0;
 
-  // Cart
+  // Session
   final List<SessionStep> _steps = [];
   final TextEditingController _name = TextEditingController();
-  Key? _expanded;
+  Key? _selected;
   bool _autoRepeat = false;
 
   // Data for pickers
@@ -126,6 +131,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _snack(String msg, {SnackBarAction? action}) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
@@ -135,6 +141,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         duration: const Duration(seconds: 4),
       ));
   }
+
+  SessionStep? get _sel => _steps.where((s) => s.key == _selected).firstOrNull;
 
   // ---------------------------------------------------------------------
   // Navigation inside the page
@@ -149,21 +157,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (s == _Section.dashboard || s == _Section.sessions) _loadData();
   }
 
-  Future<T?> _openInPlace<T>(Widget page) {
-    final nav = _nav.currentState!;
-    nav.popUntil((r) => r.isFirst);
-    return nav.push<T>(PageRouteBuilder<T>(
-      pageBuilder: (_, __, ___) => page,
-      transitionDuration: const Duration(milliseconds: 220),
-      reverseTransitionDuration: const Duration(milliseconds: 180),
-      transitionsBuilder: (_, a, __, child) => FadeTransition(
-        opacity: a,
-        child: SlideTransition(
-          position: Tween(begin: const Offset(0, 0.03), end: Offset.zero).animate(a),
-          child: child,
+  PageRouteBuilder<T> _route<T>(Widget page) => PageRouteBuilder<T>(
+        pageBuilder: (_, __, ___) => page,
+        transitionDuration: const Duration(milliseconds: 220),
+        reverseTransitionDuration: const Duration(milliseconds: 180),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(
+          opacity: a,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, 0.03), end: Offset.zero).animate(a),
+            child: child,
+          ),
         ),
-      ),
-    ));
+      );
+
+  Future<T?> _push<T>(GlobalKey<NavigatorState> key, Widget page) {
+    final nav = key.currentState!;
+    nav.popUntil((r) => r.isFirst);
+    return nav.push<T>(_route<T>(page));
   }
 
   Future<void> _openQuick(_Quick q) async {
@@ -171,9 +181,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _snack('A session is running. Stop it first.');
       return;
     }
-    if (q == _Quick.build) {
+    if (q == _Quick.none) {
       _nav.currentState?.popUntil((r) => r.isFirst);
-      _update(() => _quick = _Quick.build);
+      _update(() => _quick = _Quick.none);
       return;
     }
     _update(() => _quick = q);
@@ -182,21 +192,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _Quick.trajectory => const TrajectoryModeScreen(),
       _Quick.free => FreeModeScreen(patientName: widget.patientName, popOnDone: true),
       _Quick.strength => const StrengthTestModeScreen(),
-      _Quick.build => const SizedBox(),
+      _Quick.none => const SizedBox(),
     };
-    await _openInPlace<void>(page);
+    await _push<void>(_nav, page);
     if (!mounted) return;
-    if (_quick == q) _update(() => _quick = _Quick.build);
+    if (_quick == q) _update(() => _quick = _Quick.none);
     _loadData();
   }
 
   Future<void> _handleBack() async {
     if (_section == _Section.library && (await _libNav.currentState?.maybePop() ?? false)) return;
-    if (_section != _Section.dashboard) {
-      _go(_Section.dashboard);
+    if (_section == _Section.sessions && _running) {
+      await _runNav.currentState?.maybePop();
       return;
     }
-    await _nav.currentState?.maybePop();
+    if (_section == _Section.dashboard && (await _nav.currentState?.maybePop() ?? false)) return;
+    if (_section != _Section.sessions) _go(_Section.sessions);
   }
 
   void _changePatient() {
@@ -211,10 +222,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ---------------------------------------------------------------------
-  // Cart actions
+  // Session actions
   // ---------------------------------------------------------------------
 
   void _addStep(StepKind kind) {
+    if (_running) return;
     final step = SessionStep(kind: kind);
     if (kind == StepKind.trajectory && _paths.isNotEmpty) {
       step.refId = _paths.first.name;
@@ -224,10 +236,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       step.refId = _motions.first.id;
       step.refName = _motions.first.name;
     }
-    if (kind == StepKind.game) step.variant = 'free';
     _update(() {
       _steps.add(step);
-      _expanded = step.key;
+      _selected = step.key;
     });
   }
 
@@ -236,13 +247,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final c = s.copy();
     _update(() {
       _steps.insert(i + 1, c);
-      _expanded = c.key;
+      _selected = c.key;
     });
   }
 
   void _remove(SessionStep s) {
     final i = _steps.indexOf(s);
-    _update(() => _steps.removeAt(i));
+    _update(() {
+      _steps.removeAt(i);
+      if (_selected == s.key) _selected = null;
+    });
     _snack('${s.title} removed',
         action: SnackBarAction(label: 'Undo', onPressed: () => _update(() => _steps.insert(i, s))));
   }
@@ -252,7 +266,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final old = List.of(_steps);
     _update(() {
       _steps.clear();
-      _expanded = null;
+      _selected = null;
     });
     _snack('Session cleared',
         action: SnackBarAction(label: 'Undo', onPressed: () => _update(() => _steps.addAll(old))));
@@ -301,14 +315,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ..clear()
         ..addAll(t.steps.map((s) => s.copy()));
       _name.text = t.name;
-      _expanded = null;
-      _section = _Section.dashboard;
+      _selected = _steps.isEmpty ? null : _steps.first.key;
+      _section = _Section.sessions;
     });
     _snack('Loaded "${t.name}" • ${t.steps.length} steps');
   }
 
   // ---------------------------------------------------------------------
-  // Runner: runs each step with the existing mode pages, in order.
+  // Runner: runs each step on its existing mode page, in order, inside
+  // this page. Timed steps start and stop by themselves.
   // ---------------------------------------------------------------------
 
   Future<void> _startSession() async {
@@ -320,14 +335,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     for (var i = 0; i < _steps.length; i++) {
       final err = _steps[i].validate();
       if (err != null) {
-        _update(() => _expanded = _steps[i].key);
+        _update(() => _selected = _steps[i].key);
         _snack('Step ${i + 1} (${_steps[i].title}): $err');
         return;
       }
     }
     final needsRobot = _steps.any((s) => s.kind != StepKind.rest);
     if (needsRobot && !BleLink.instance.isConnected) {
-      _snack('Connect the Therabot first (Device in the side menu).');
+      _snack('Connect the Therabot first (Device setup).');
       return;
     }
 
@@ -335,10 +350,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _running = true;
       _stopRequested = false;
       _round = 1;
-      _expanded = null;
-      _quick = _Quick.build;
+      _runIndex = -1;
       _doneSteps.clear();
     });
+    // Let the run area (and its navigator) appear before the first step.
+    await WidgetsBinding.instance.endOfFrame;
 
     try {
       do {
@@ -351,7 +367,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final last = i == _steps.length - 1;
           final rest = _steps[i].restAfter;
           if (!last && rest > 0) {
-            await _openInPlace<void>(_RestView(seconds: rest, next: _steps[i + 1].title));
+            await _push<void>(_runNav, _RestView(seconds: rest, next: _steps[i + 1].title));
           }
         }
         if (_autoRepeat && !_stopRequested && mounted) {
@@ -363,7 +379,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       } while (_autoRepeat && !_stopRequested && mounted);
     } finally {
       if (mounted) {
-        _nav.currentState?.popUntil((r) => r.isFirst);
         final stopped = _stopRequested;
         _update(() {
           _running = false;
@@ -375,55 +390,108 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  /// Streams the robot position to the Unity computer during steps that
+  /// have a game but whose page does not do it already (Free Mode does).
+  Future<void> _gameStream(SessionStep s, bool on) async {
+    if (s.game == 'none' || s.kind == StepKind.freeMode || s.kind == StepKind.rest) return;
+    try {
+      if (on) {
+        UnityPositionLink.instance.setUnityDevice(ip: s.unityIp, port: 5005);
+        await UnityPositionLink.instance.start();
+      } else {
+        await UnityPositionLink.instance.stop();
+      }
+    } catch (_) {}
+  }
+
   Future<void> _runStep(SessionStep s) async {
-    switch (s.kind) {
-      case StepKind.trajectory:
-        final path = _paths.where((p) => p.name == s.refId).firstOrNull;
-        if (path == null) {
-          _snack('Saved path "${s.refName}" was not found. Skipping.');
-          return;
-        }
-        await _openInPlace<bool>(TrajectoryModeScreen(
-          initialPlan: [TrajectoryPlanItem(path.name, path.points, s.settings)],
-          autoStart: true,
-          closeWhenDone: true,
-        ));
-      case StepKind.playMotion:
-        final m = _motions.where((e) => e.id == s.refId).firstOrNull;
-        if (m == null) {
-          _snack('Motion "${s.refName}" was not found. Skipping.');
-          return;
-        }
-        final st = s.settings;
-        await _openInPlace<bool>(PlayingMotionScreen(
-          configurations: [
-            MotionPlaybackConfig(
-              motion: m,
-              mode: st.mode,
-              thresholdKg: st.mode.needsThreshold ? st.thresholds.first : 0,
-              directionalThresholds:
-                  st.mode.needsThreshold ? List<double>.of(st.thresholds) : const [1, 1, 1, 1, 1, 1],
-              speedFactor: st.speed,
-              sets: st.sets,
-              reps: st.reps,
-              restSeconds: st.setRestSeconds,
-              restAfterMotionSeconds: 0,
-            ),
-          ],
-          restBetweenMotions: 0,
-          closeWhenDone: true,
-        ));
-      case StepKind.freeMode:
-      case StepKind.game:
-        await _openInPlace<bool>(FreeModeScreen(
-          patientName: widget.patientName,
-          initialMode: s.variant,
-          popOnDone: true,
-        ));
-      case StepKind.strength:
-        await _openInPlace<void>(StrengthTestModeScreen(initialTest: s.variant));
-      case StepKind.rest:
-        await _openInPlace<void>(_RestView(seconds: s.restSeconds, next: _nextTitleAfter(s)));
+    await _gameStream(s, true);
+    try {
+      switch (s.kind) {
+        case StepKind.trajectory:
+          final path = _paths.where((p) => p.name == s.refId).firstOrNull;
+          if (path == null) {
+            _snack('Saved path "${s.refName}" was not found. Skipping.');
+            return;
+          }
+          await _push<bool>(
+              _runNav,
+              TrajectoryModeScreen(
+                initialPlan: [TrajectoryPlanItem(path.name, path.points, s.settings)],
+                autoStart: true,
+                closeWhenDone: true,
+              ));
+        case StepKind.playMotion:
+          final m = _motions.where((e) => e.id == s.refId).firstOrNull;
+          if (m == null) {
+            _snack('Motion "${s.refName}" was not found. Skipping.');
+            return;
+          }
+          final st = s.settings;
+          await _push<bool>(
+              _runNav,
+              PlayingMotionScreen(
+                configurations: [
+                  MotionPlaybackConfig(
+                    motion: m,
+                    mode: st.mode,
+                    thresholdKg: st.mode.needsThreshold ? st.thresholds.first : 0,
+                    directionalThresholds:
+                        st.mode.needsThreshold ? List<double>.of(st.thresholds) : const [1, 1, 1, 1, 1, 1],
+                    speedFactor: st.speed,
+                    sets: st.sets,
+                    reps: st.reps,
+                    restSeconds: st.setRestSeconds,
+                    restAfterMotionSeconds: 0,
+                  ),
+                ],
+                restBetweenMotions: 0,
+                closeWhenDone: true,
+              ));
+        case StepKind.freeMode:
+          await _push<bool>(
+              _runNav,
+              FreeModeScreen(
+                patientName: widget.patientName,
+                popOnDone: true,
+                autoStart: true,
+                runSeconds: s.plannedMinutes * 60,
+                preset: FreeModePreset(
+                  mode: s.variant,
+                  thresholds: List.of(s.freeThresholds),
+                  limitsCm: List.of(s.limitsCm),
+                  speed: s.freeSpeed,
+                  motionSpeed: s.motionSpeed,
+                  pathName: s.refId,
+                  unityIp: s.unityIp,
+                ),
+              ));
+        case StepKind.strength:
+          final Widget page;
+          switch (s.variant) {
+            case 'elastic':
+              page = ElasticTestScreen(
+                initialKg: s.elasticInitialKg,
+                incrementKg: s.elasticIncrementKg,
+                autoStart: true,
+                runSeconds: s.plannedMinutes * 60,
+              );
+            case 'isokinetic':
+              final m = _motions.where((e) => e.id == s.refId).firstOrNull;
+              if (m == null) {
+                _snack('Motion "${s.refName}" was not found. Skipping.');
+                return;
+              }
+              page = IsokineticTestScreen(presetMotion: m, presetSettings: s.settings, autoStart: true);
+            default:
+              page = IsometricTestScreen(runSeconds: s.plannedMinutes * 60);
+          }
+          await _push<bool>(_runNav, page);
+        case StepKind.rest:
+          await _push<void>(_runNav, _RestView(seconds: s.restSeconds, next: _nextTitleAfter(s)));
+      }
+    } finally {
+      await _gameStream(s, false);
     }
   }
 
@@ -435,12 +503,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// Leaves the current step the same way its own back button does, so a
   /// page that is still moving the robot can ask to stop first.
   Future<void> _nextStep() async {
-    await _nav.currentState?.maybePop();
+    await _runNav.currentState?.maybePop();
   }
 
   Future<void> _stopSession() async {
     _stopRequested = true;
-    await _nav.currentState?.maybePop();
+    await _runNav.currentState?.maybePop();
     if (mounted) _update(() {});
   }
 
@@ -459,7 +527,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         backgroundColor: AppColors.background,
         body: SafeArea(
           child: LayoutBuilder(builder: (context, c) {
-            final compactMenu = c.maxWidth < 1100;
+            final compactMenu = c.maxWidth < 1100 || (_section == _Section.sessions && c.maxWidth < 1440);
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -487,9 +555,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             index: _section.index,
                             children: [
                               _dashboardArea(),
-                              _sessionsView(),
+                              _running ? _runArea() : _buildPage(),
                               _section == _Section.patients
-                                  ? _card(PatientsScreen(
+                                  ? _clip(PatientsScreen(
                                       key: ValueKey('patients-$_visit'),
                                       therapistName: widget.therapistName,
                                       view: PatientsView.management,
@@ -498,13 +566,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       onOpenAnalytics: (_) => _go(_Section.reports),
                                     ))
                                   : const SizedBox(),
-                              _card(Navigator(
+                              _clip(Navigator(
                                 key: _libNav,
                                 onGenerateRoute: (_) =>
                                     MaterialPageRoute(builder: (_) => const PlayMotionListScreen()),
                               )),
                               _section == _Section.reports
-                                  ? _card(PatientsScreen(
+                                  ? _clip(PatientsScreen(
                                       key: ValueKey('reports-$_visit'),
                                       therapistName: widget.therapistName,
                                       view: PatientsView.analytics,
@@ -527,15 +595,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _card(Widget child) => ClipRRect(
+  Widget _clip(Widget child) => ClipRRect(
         borderRadius: BorderRadius.circular(AppRadii.xl),
         child: child,
       );
 
   Widget _header() {
     final (title, sub) = switch (_section) {
-      _Section.dashboard => ('Dashboard', 'Plan, build and run personalized rehabilitation sessions'),
-      _Section.sessions => ('Sessions', 'Saved session templates and this patient\'s recent sessions'),
+      _Section.dashboard => ('Dashboard', 'Run a single mode, or reuse a saved session'),
+      _Section.sessions => _running
+          ? ('Session running', 'Steps run in order. Timed steps start and stop by themselves.')
+          : ('Build Session', 'Create a multi-step rehabilitation program with different modes and games'),
       _Section.patients => ('Patients', 'Patient list, profiles and notes'),
       _Section.library => ('Motion Library', 'Record, manage and play saved motions'),
       _Section.reports => ('Reports', 'Progress, assessments and history'),
@@ -559,113 +629,1389 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         const SizedBox(width: 12),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
           decoration: BoxDecoration(
             color: Colors.white,
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            border: Border.all(color: AppColors.border),
+            boxShadow: AppShadows.card,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: connected ? AppColors.success : AppColors.faint,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Text(connected ? 'Therabot' : 'Not connected',
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Dashboard overview: single modes, saved sessions, recent sessions
+  // ---------------------------------------------------------------------
+
+  Widget _dashboardArea() {
+    final cards = [
+      (_Quick.play, Icons.play_arrow_rounded, 'Quick Play', 'Run saved motions', const Color(0xFF3B9BF5)),
+      (_Quick.trajectory, Icons.timeline_rounded, 'Trajectory', 'Build and run paths', const Color(0xFF14B8A6)),
+      (_Quick.free, Icons.all_inclusive_rounded, 'Free Mode', 'Force guided movement', const Color(0xFF7C5CDB)),
+      (_Quick.strength, Icons.fitness_center_rounded, 'Strength Test', 'Isometric / Isokinetic /\nElastic',
+          const Color(0xFF12A06A)),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(builder: (context, c) {
+          final tiles = [
+            _ModeCard(
+              icon: Icons.add_rounded,
+              title: 'Build Session',
+              subtitle: 'Multi-step program\nwith games',
+              color: AppColors.primary,
+              selected: true,
+              filled: true,
+              onTap: () => _go(_Section.sessions),
+            ),
+            for (final (q, icon, title, sub, color) in cards)
+              _ModeCard(
+                icon: icon,
+                title: title,
+                subtitle: sub,
+                color: color,
+                selected: _quick == q,
+                filled: false,
+                onTap: () => _openQuick(_quick == q ? _Quick.none : q),
+              ),
+          ];
+          final fits = c.maxWidth / tiles.length >= 172 * _grow(context);
+          return SizedBox(
+            height: 132 * _grow(context),
+            child: fits
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < tiles.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 12),
+                        Expanded(child: tiles[i]),
+                      ],
+                    ],
+                  )
+                : ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: tiles.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (_, i) => SizedBox(width: 190 * _grow(context), child: tiles[i]),
+                  ),
+          );
+        }),
+        const SizedBox(height: 14),
+        Expanded(
+          child: _clip(Navigator(
+            key: _nav,
+            onGenerateRoute: (_) => PageRouteBuilder(
+              pageBuilder: (_, __, ___) =>
+                  ValueListenableBuilder<int>(valueListenable: _tick, builder: (_, __, ___) => _overview()),
+            ),
+          )),
+        ),
+      ],
+    );
+  }
+
+  Widget _overview() {
+    return Material(
+      color: Colors.white,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Saved sessions',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
+          const SizedBox(height: 4),
+          const Text('Templates saved from Build Session. Load one to run it again.',
+              style: TextStyle(color: AppColors.muted)),
+          const SizedBox(height: 12),
+          if (_templates.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Text('No templates yet.', style: TextStyle(color: AppColors.faint)),
+            ),
+          for (final t in _templates)
+            Card(
+              elevation: 0,
+              margin: const EdgeInsets.only(bottom: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                side: const BorderSide(color: AppColors.border),
+              ),
+              child: ListTile(
+                leading: const Icon(Icons.layers_outlined, color: AppColors.primary),
+                title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('${t.steps.length} steps  ·  ${t.steps.map((s) => s.kind.short).join(', ')}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(onPressed: () => _loadTemplate(t), child: const Text('Load')),
+                    IconButton(
+                      tooltip: 'Delete template',
+                      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+                      onPressed: () async {
+                        await SessionTemplateStore.instance.delete(t.name);
+                        _loadData();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 18),
+          Text('Recent sessions · ${widget.patientName}',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
+          const SizedBox(height: 8),
+          if (_history.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: Text('No sessions recorded yet for this patient.', style: TextStyle(color: AppColors.faint)),
+            ),
+          for (final h in _history.take(20))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: CircleAvatar(
+                backgroundColor: AppColors.primarySoft,
+                child: Icon(h.completed ? Icons.check_rounded : Icons.stop_rounded, color: AppColors.primary),
+              ),
+              title: Text(h.mode, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(h.summary, maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: Text(
+                '${DateFormat('d MMM, HH:mm').format(h.startedAt)}\n${_fmt(h.duration.inSeconds)}',
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontSize: 12, color: AppColors.muted),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Build Session page
+  // ---------------------------------------------------------------------
+
+  Widget _buildPage() {
+    return LayoutBuilder(builder: (context, c) {
+      final g = _grow(context);
+      final wide = c.maxWidth >= 980 * g && c.maxHeight >= 560;
+      final tiles = _kindTiles(c.maxWidth);
+      final bottom = _bottomBar(c.maxWidth >= 880 * g);
+      if (wide) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            tiles,
+            const SizedBox(height: 14),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 10,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: _sequencePanel()),
+                        const SizedBox(height: 12),
+                        _statsBar(),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 11, child: _editorPanel(scroll: true)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            bottom,
+          ],
+        );
+      }
+      // Portrait / small screens: one scrolling page, bottom bar pinned.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ListView(
+              children: [
+                tiles,
+                const SizedBox(height: 14),
+                _sequencePanel(shrink: true),
+                const SizedBox(height: 12),
+                _statsBar(),
+                const SizedBox(height: 12),
+                _editorPanel(scroll: false),
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          bottom,
+        ],
+      );
+    });
+  }
+
+  Widget _kindTiles(double width) {
+    final g = _grow(context);
+    final kinds = StepKind.values;
+    final selKind = _sel?.kind;
+    Widget tile(StepKind k) {
+      final on = selKind == k;
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          onTap: () => _addStep(k),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              gradient: on ? const LinearGradient(colors: [Color(0xFF3B9BF5), Color(0xFF1E6FD9)]) : null,
+              color: on ? null : Colors.white,
+              border: Border.all(color: on ? const Color(0xFF9CC8FA) : AppColors.border, width: on ? 2 : 1),
+              boxShadow: on ? AppShadows.raised : AppShadows.card,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: on ? Colors.white.withOpacity(0.2) : k.color.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(k.icon, color: on ? Colors.white : k.color, size: 28),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(k.short,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w800, color: on ? Colors.white : AppColors.ink)),
+                      Text(k.blurb,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12, height: 1.25, color: on ? Colors.white70 : AppColors.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final fits = width / kinds.length >= 190 * g;
+    return SizedBox(
+      height: 82 * g,
+      child: fits
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < kinds.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  Expanded(child: tile(kinds[i])),
+                ],
+              ],
+            )
+          : ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: kinds.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => SizedBox(width: 205 * g, child: tile(kinds[i])),
+            ),
+    );
+  }
+
+  BoxDecoration get _panelBox => BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.xl),
+        border: Border.all(color: AppColors.divider),
+        boxShadow: AppShadows.card,
+      );
+
+  Widget _sequencePanel({bool shrink = false}) {
+    final list = _steps.isEmpty
+        ? _emptySequence()
+        : ReorderableListView.builder(
+            shrinkWrap: shrink,
+            physics: shrink ? const NeverScrollableScrollPhysics() : null,
+            buildDefaultDragHandles: false,
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
+            itemCount: _steps.length,
+            onReorder: (a, b) {
+              if (_running) return;
+              _update(() {
+                if (b > a) b -= 1;
+                _steps.insert(b, _steps.removeAt(a));
+              });
+            },
+            footer: _addStepButton(),
+            itemBuilder: (_, i) => _stepRow(i, _steps[i]),
+          );
+    return Container(
+      decoration: _panelBox,
+      child: Column(
+        mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration:
+                      BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.account_tree_outlined, color: AppColors.primary),
+                ),
+                const SizedBox(width: 12),
+                const Text('Session Sequence',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text('(${_steps.length} Step${_steps.length == 1 ? '' : 's'})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 15, color: AppColors.muted)),
+                ),
+                const Spacer(),
+                if (_steps.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Clear all',
+                    onPressed: _clearAll,
+                    icon: const Icon(Icons.delete_sweep_outlined, color: AppColors.danger),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.divider),
+          const SizedBox(height: 10),
+          shrink ? list : Expanded(child: list),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptySequence() {
+    return ListView(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+      children: [
+        const Icon(Icons.playlist_add_rounded, size: 46, color: AppColors.faint),
+        const SizedBox(height: 8),
+        const Text('No steps yet',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink)),
+        const SizedBox(height: 4),
+        const Text('Tap a mode above to add it. Steps run in order, with rest between them.',
+            textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+        const SizedBox(height: 16),
+        _addStepButton(),
+      ],
+    );
+  }
+
+  Widget _addStepButton() {
+    return Padding(
+      key: const ValueKey('add-step'),
+      padding: const EdgeInsets.only(top: 4),
+      child: PopupMenuButton<StepKind>(
+        tooltip: 'Add step',
+        useRootNavigator: true,
+        onSelected: _addStep,
+        itemBuilder: (_) => [
+          for (final k in StepKind.values)
+            PopupMenuItem(
+              value: k,
+              child: Row(children: [Icon(k.icon, color: k.color), const SizedBox(width: 10), Text(k.label)]),
+            ),
+        ],
+        child: CustomPaint(
+          painter: _DashedBorder(color: AppColors.primary.withOpacity(0.45)),
+          child: const SizedBox(
+            height: 58,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.add_rounded, color: AppColors.primary),
+                SizedBox(width: 8),
+                Text('Add Step',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary, fontSize: 16)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _stepRow(int i, SessionStep s) {
+    final sel = _selected == s.key;
+    final color = s.kind.color;
+    final game = s.game == 'none' ? null : gameById(s.game);
+    final facts = s.facts.where((f) => game == null || f != game.name).toList();
+    return Padding(
+      key: s.key,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          ReorderableDragStartListener(
+            index: i,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+              child: Icon(Icons.drag_indicator_rounded, color: AppColors.faint),
+            ),
+          ),
+          Container(
+            width: 34,
+            height: 34,
+            margin: const EdgeInsets.only(left: 4, right: 10),
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.surfaceMuted),
+            child: Text('${i + 1}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+          ),
+          Expanded(
+            child: Material(
+              color: sel ? const Color(0xFFF2F8FF) : Colors.white,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                onTap: () => _update(() => _selected = s.key),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    border: Border.all(color: sel ? AppColors.primary : AppColors.border, width: sel ? 1.6 : 1),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration:
+                            BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+                        child: Icon(s.kind.icon, color: color, size: 26),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                            const SizedBox(height: 3),
+                            Text.rich(
+                              TextSpan(children: [
+                                TextSpan(text: facts.join('  |  ')),
+                                if (game != null) ...[
+                                  const TextSpan(text: '  |  '),
+                                  const WidgetSpan(
+                                    alignment: PlaceholderAlignment.middle,
+                                    child: Icon(Icons.sports_esports_outlined, size: 14, color: Color(0xFF7C5CDB)),
+                                  ),
+                                  TextSpan(text: ' ${game.name}'),
+                                ],
+                              ]),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                            ),
+                            const SizedBox(height: 2),
+                            Row(children: [
+                              const Icon(Icons.schedule_rounded, size: 13, color: AppColors.faint),
+                              const SizedBox(width: 4),
+                              Text('~ ${_fmt(s.estimateSeconds())}',
+                                  style: const TextStyle(
+                                      fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
+                            ]),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          _iconBtn(Icons.copy_rounded, 'Duplicate', AppColors.primary, () => _duplicate(s)),
+          _iconBtn(Icons.delete_outline_rounded, 'Delete', AppColors.danger, () => _remove(s)),
+        ],
+      ),
+    );
+  }
+
+  Widget _iconBtn(IconData icon, String tip, Color color, VoidCallback onTap) => IconButton(
+        tooltip: tip,
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+        onPressed: onTap,
+        icon: Icon(icon, color: color, size: 21),
+      );
+
+  Widget _statsBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 10, 10, 10),
+      decoration: _panelBox,
+      child: Row(
+        children: [
+          Expanded(
+            child: _Stat(icon: Icons.schedule_rounded, label: 'Duration', value: '~ ${_fmt(_totalSeconds)}'),
+          ),
+          _vDivider(),
+          Expanded(child: _Stat(icon: Icons.layers_outlined, label: 'Total Steps', value: '${_steps.length}')),
+          _vDivider(),
+          const Icon(Icons.repeat_rounded, color: AppColors.primary),
+          const SizedBox(width: 6),
+          const Flexible(
+            child: Text('Auto Repeat',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
+          ),
+          Switch(value: _autoRepeat, onChanged: (v) => _update(() => _autoRepeat = v)),
+        ],
+      ),
+    );
+  }
+
+  Widget _vDivider() => Container(
+        width: 1,
+        height: 36,
+        margin: const EdgeInsets.symmetric(horizontal: 12),
+        color: AppColors.divider,
+      );
+
+  Widget _bottomBar(bool wide) {
+    final nameField = TextField(
+      controller: _name,
+      onChanged: (_) => _tick.value++,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: 'Session name',
+        suffixIcon: const Icon(Icons.edit_outlined, size: 18),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+      ),
+    );
+    final templates = PopupMenuButton<Object>(
+      tooltip: 'Templates',
+      useRootNavigator: true,
+      onSelected: (v) {
+        if (v is SessionTemplate) _loadTemplate(v);
+      },
+      itemBuilder: (_) => [
+        if (_templates.isEmpty) const PopupMenuItem<Object>(enabled: false, child: Text('No saved templates yet')),
+        for (final t in _templates)
+          PopupMenuItem<Object>(value: t, child: Text('${t.name}  ·  ${t.steps.length} steps')),
+      ],
+      child: Container(
+        height: 52,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.layers_outlined, size: 20, color: AppColors.primary),
+            SizedBox(width: 6),
+            Text('Templates', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+            Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.muted),
+          ],
+        ),
+      ),
+    );
+    final save = OutlinedButton.icon(
+      onPressed: _saveTemplate,
+      icon: const Icon(Icons.save_outlined),
+      label: const Text('Save as Template'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.primary,
+        minimumSize: const Size(0, 52),
+        side: const BorderSide(color: AppColors.border),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 14.5),
+      ),
+    );
+    final start = FilledButton.icon(
+      onPressed: _startSession,
+      icon: const Icon(Icons.play_arrow_rounded),
+      label: const Text('Start Session'),
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        minimumSize: const Size(0, 52),
+        padding: const EdgeInsets.symmetric(horizontal: 26),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w800, fontSize: 16.5),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+      decoration: _panelBox,
+      child: wide
+          ? Row(
+              children: [
+                const Text('Session Name', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
+                const SizedBox(width: 12),
+                Expanded(child: nameField),
+                const SizedBox(width: 10),
+                templates,
+                const SizedBox(width: 10),
+                save,
+                const SizedBox(width: 10),
+                start,
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [Expanded(child: nameField), const SizedBox(width: 10), templates]),
+                const SizedBox(height: 10),
+                Row(children: [Expanded(child: save), const SizedBox(width: 10), Expanded(child: start)]),
+              ],
+            ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Step editor (right panel)
+  // ---------------------------------------------------------------------
+
+  Widget _editorPanel({required bool scroll}) {
+    final s = _sel;
+    if (s == null) {
+      return Container(
+        decoration: _panelBox,
+        padding: const EdgeInsets.all(28),
+        child: const Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.tune_rounded, size: 46, color: AppColors.faint),
+              SizedBox(height: 10),
+              Text('Select a step to set it up',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink)),
+              SizedBox(height: 4),
+              Text('Its settings, game and thresholds appear here.',
+                  textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+            ],
+          ),
+        ),
+      );
+    }
+    final i = _steps.indexOf(s);
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 8, 10),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(color: s.kind.color.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+            child: Icon(s.kind.icon, color: s.kind.color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text('Step ${i + 1}: ${s.title}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.ink)),
+          ),
+          IconButton(
+            tooltip: 'Close',
+            onPressed: () => _update(() => _selected = null),
+            icon: const Icon(Icons.close_rounded, color: AppColors.inkSoft),
+          ),
+        ],
+      ),
+    );
+    final body = <Widget>[..._editorFor(s)];
+    return Container(
+      key: ValueKey('editor-${s.key}'),
+      decoration: _panelBox,
+      child: Column(
+        mainAxisSize: scroll ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          const Divider(height: 1, color: AppColors.divider),
+          if (scroll)
+            Expanded(
+              child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 16), children: body),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _editorFor(SessionStep s) {
+    const gap = SizedBox(height: 12);
+    switch (s.kind) {
+      case StepKind.trajectory:
+      case StepKind.playMotion:
+        final st = s.settings;
+        return [
+          _label('Control Mode'),
+          _segmented<PlaybackMode>(
+            st.mode,
+            {for (final m in PlaybackMode.values) m: (m.label, modeIcon(m))},
+            (m) => _update(() => st.setMode(m)),
+          ),
+          gap,
+          _pair(
+            _box(
+              s.kind == StepKind.trajectory ? 'Trajectory' : 'Motion',
+              _refPicker(s, paths: s.kind == StepKind.trajectory),
+            ),
+            _box('Sets, reps and rest', _counts(st)),
+          ),
+          gap,
+          _box('Speed', _speedSlider(st.speed, 0.5, 2.0, (v) => _update(() => st.speed = v)),
+              icon: Icons.speed_rounded),
+          gap,
+          _box('Game (Visual Feedback)', _gamePicker(s), icon: Icons.sports_esports_outlined),
+          if (st.mode.needsThreshold) ...[
+            gap,
+            _thresholds(s, st.thresholds, 'Force Thresholds (kg) – ${st.mode.label}'),
+          ],
+          gap,
+          _advanced(s, [
+            _stepper('Rest after this step', st.restAfterSeconds, 0, 600, 10, 's',
+                (v) => _update(() => st.restAfterSeconds = v)),
+            if (s.game != 'none') _unityField(s),
+          ]),
+        ];
+      case StepKind.freeMode:
+        return [
+          _label('Free Mode'),
+          _segmented<String>(
+            s.variant,
+            {
+              'free': ('Independent', Icons.all_inclusive_rounded),
+              'restricted': ('Restricted', Icons.crop_free_rounded),
+              'motion': ('Play in Motion', Icons.route_rounded),
+            },
+            (v) => _update(() => s.variant = v),
+          ),
+          gap,
+          _pair(
+            _box('Run time', _stepper('Minutes', s.plannedMinutes, 1, 60, 1, 'min',
+                (v) => _update(() => s.plannedMinutes = v))),
+            _box(
+              'Speed',
+              s.variant == 'motion'
+                  ? _speedSlider(s.motionSpeed, 0.5, 20, (v) => _update(() => s.motionSpeed = v))
+                  : _speedSlider(s.freeSpeed, 0.5, 2.0, (v) => _update(() => s.freeSpeed = v)),
+              icon: Icons.speed_rounded,
+            ),
+          ),
+          if (s.variant == 'motion') ...[gap, _box('Path to follow', _refPicker(s, paths: true))],
+          if (s.variant == 'restricted') ...[
+            gap,
+            _box(
+              'Limits (cm)',
+              Row(children: [
+                for (var k = 0; k < 3; k++) ...[
+                  if (k > 0) const SizedBox(width: 10),
+                  Expanded(
+                    child: _NumField(
+                      key: ValueKey('${s.key}-lim$k'),
+                      label: ['X', 'Y', 'Z'][k],
+                      suffix: 'cm',
+                      value: s.limitsCm[k],
+                      onChanged: (v) => _update(() => s.limitsCm[k] = v),
+                    ),
+                  ),
+                ],
+              ]),
+            ),
+          ],
+          gap,
+          _box('Game (Visual Feedback)', _gamePicker(s), icon: Icons.sports_esports_outlined),
+          gap,
+          _thresholds(s, s.freeThresholds, 'Force Thresholds (kg)'),
+          gap,
+          _advanced(s, [
+            _stepper('Rest after this step', s.restSeconds, 0, 600, 10, 's', (v) => _update(() => s.restSeconds = v)),
+            _unityField(s),
+          ]),
+          gap,
+          _note('Free Mode starts by itself with these settings, runs for ${s.plannedMinutes} min, stops, '
+              'then the session moves on.'),
+        ];
+      case StepKind.strength:
+        return [
+          _label('Test'),
+          _segmented<String>(
+            s.variant,
+            {
+              'isometric': ('Isometric', Icons.straighten_rounded),
+              'isokinetic': ('Isokinetic', Icons.speed_rounded),
+              'elastic': ('Elastic', Icons.show_chart_rounded),
+            },
+            (v) => _update(() => s.variant = v),
+          ),
+          gap,
+          if (s.variant == 'isokinetic')
+            _pair(
+              _box('Motion', _refPicker(s, paths: false)),
+              _box('Sets, reps and rest', _counts(s.settings)),
+            )
+          else
+            _pair(
+              _box('Run time', _stepper('Minutes', s.plannedMinutes, 1, 60, 1, 'min',
+                  (v) => _update(() => s.plannedMinutes = v))),
+              s.variant == 'elastic'
+                  ? _box(
+                      'Elastic resistance',
+                      Row(children: [
+                        Expanded(
+                          child: _NumField(
+                            key: ValueKey('${s.key}-ei'),
+                            label: 'Initial',
+                            suffix: 'kg',
+                            value: s.elasticInitialKg,
+                            onChanged: (v) => _update(() => s.elasticInitialKg = v),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _NumField(
+                            key: ValueKey('${s.key}-ec'),
+                            label: 'Increment / 100 steps',
+                            suffix: 'kg',
+                            value: s.elasticIncrementKg,
+                            allowZero: true,
+                            onChanged: (v) => _update(() => s.elasticIncrementKg = v),
+                          ),
+                        ),
+                      ]),
+                    )
+                  : _box('Isometric', _note('Motors hold still and force is measured at a fixed position.')),
+            ),
+          gap,
+          _box('Game (Visual Feedback)', _gamePicker(s), icon: Icons.sports_esports_outlined),
+          gap,
+          _advanced(s, [
+            _stepper('Rest after this step', s.restSeconds, 0, 600, 10, 's', (v) => _update(() => s.restSeconds = v)),
+            if (s.game != 'none') _unityField(s),
+          ]),
+          gap,
+          _note(s.variant == 'isokinetic'
+              ? 'The test starts by itself with this motion and moves on when it completes.'
+              : 'The test starts by itself, runs for ${s.plannedMinutes} min, stops and is saved to the patient.'),
+        ];
+      case StepKind.rest:
+        return [
+          _box('Rest length', _stepper('Seconds', s.restSeconds, 10, 900, 10, 's',
+              (v) => _update(() => s.restSeconds = v))),
+          gap,
+          _note('A countdown shows between the steps. It can be skipped.'),
+        ];
+    }
+  }
+
+  // Editor building blocks
+
+  Widget _label(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 8, left: 2),
+        child: Text(t, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 14.5)),
+      );
+
+  Widget _note(String t) => Text(t, style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.35));
+
+  Widget _box(String title, Widget child, {IconData? icon}) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            if (icon != null) ...[Icon(icon, size: 20, color: AppColors.primary), const SizedBox(width: 8)],
+            Flexible(
+              child: Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 14)),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
+    );
+  }
+
+  /// Two boxes side by side when there is room, else stacked.
+  Widget _pair(Widget a, Widget b, {int flexA = 5, int flexB = 5}) {
+    return LayoutBuilder(builder: (context, c) {
+      if (c.maxWidth < 560 * _grow(context)) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [a, const SizedBox(height: 12), b]);
+      }
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [Expanded(flex: flexA, child: a), const SizedBox(width: 12), Expanded(flex: flexB, child: b)],
+        ),
+      );
+    });
+  }
+
+  Widget _segmented<T>(T value, Map<T, (String, IconData)> items, ValueChanged<T> onChanged) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          for (final e in items.entries)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onChanged(e.key),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: e.key == value ? AppColors.primary : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(e.value.$2, size: 18, color: e.key == value ? Colors.white : AppColors.muted),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(e.value.$1,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: e.key == value ? Colors.white : AppColors.inkSoft)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _refPicker(SessionStep s, {required bool paths}) {
+    final options = paths
+        ? [for (final p in _paths) (p.name, p.name)]
+        : [for (final m in _motions) (m.id, m.name)];
+    if (options.isEmpty) {
+      return _note(paths
+          ? 'No saved paths yet. Open Trajectory on the Dashboard, build a path and save it.'
+          : 'No recorded motions yet. Record one in the Motion Library.');
+    }
+    return DropdownButtonFormField<String>(
+      value: options.any((o) => o.$1 == s.refId) ? s.refId : null,
+      isExpanded: true,
+      hint: Text(paths ? 'Choose a path' : 'Choose a motion'),
+      decoration: InputDecoration(
+        isDense: true,
+        prefixIcon: Icon(paths ? Icons.timeline_rounded : Icons.play_circle_outline_rounded,
+            color: AppColors.primary),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadii.sm)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+      ),
+      items: [
+        for (final o in options) DropdownMenuItem(value: o.$1, child: Text(o.$2, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: (v) => _update(() {
+        s.refId = v;
+        s.refName = paths ? v : _motions.where((m) => m.id == v).firstOrNull?.name;
+      }),
+    );
+  }
+
+  Widget _stepper(String label, int value, int min, int max, int step, String suffix, ValueChanged<int> onChanged) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 4),
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.muted)),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: NumberStepper(
+            label: label,
+            value: value,
+            min: min,
+            max: max,
+            step: step,
+            suffix: suffix,
+            dense: true,
+            onChanged: onChanged,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _counts(MotionSettings st) {
+    final items = [
+      _stepper('Sets', st.sets, 1, 20, 1, '', (v) => _update(() => st.sets = v)),
+      _stepper('Reps per set', st.reps, 1, 50, 1, '', (v) => _update(() => st.reps = v)),
+      _stepper('Rest between sets', st.setRestSeconds, 0, 600, 5, 's', (v) => _update(() => st.setRestSeconds = v)),
+    ];
+    final g = _grow(context);
+    return Wrap(
+      spacing: 14,
+      runSpacing: 10,
+      children: [for (final i in items) SizedBox(width: 136 * g, child: i)],
+    );
+  }
+
+  Widget _speedSlider(double value, double min, double max, ValueChanged<double> onChanged) {
+    final divisions = max <= 2 ? 30 : 39;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration:
+                BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(AppRadii.pill)),
+            child: Text('${value.toStringAsFixed(max <= 2 ? 2 : 1)}x',
+                style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+          ),
+        ),
+        Slider(
+          value: value.clamp(min, max).toDouble(),
+          min: min,
+          max: max,
+          divisions: divisions,
+          onChanged: (v) => onChanged(double.parse(v.toStringAsFixed(2))),
+        ),
+      ],
+    );
+  }
+
+  Widget _gamePicker(SessionStep s) {
+    return SizedBox(
+      height: 96,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: games.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final g = games[i];
+          final on = s.game == g.id;
+          return InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _update(() => s.game = g.id),
+            child: Container(
+              width: 88,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: on ? AppColors.primary : AppColors.border, width: on ? 2 : 1),
+                color: on ? AppColors.primarySoft : Colors.white,
+              ),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(9),
+                            gradient: LinearGradient(
+                                begin: Alignment.topLeft, end: Alignment.bottomRight, colors: g.colors),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(g.icon, color: g.id == 'none' ? AppColors.muted : Colors.white, size: 28),
+                        ),
+                        if (on)
+                          const Positioned(
+                            right: 2,
+                            top: 2,
+                            child: CircleAvatar(
+                              radius: 9,
+                              backgroundColor: AppColors.primary,
+                              child: Icon(Icons.check_rounded, size: 13, color: Colors.white),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(g.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                          color: on ? AppColors.primary : AppColors.inkSoft)),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _thresholds(SessionStep s, List<double> values, String title) {
+    final common = s.commonThresholds;
+    Widget toggle() => Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceMuted,
             borderRadius: BorderRadius.circular(AppRadii.pill),
             border: Border.all(color: AppColors.border),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 9,
-                height: 9,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: connected ? AppColors.success : AppColors.faint,
+              for (final (label, val) in [('Common', true), ('Independent', false)])
+                GestureDetector(
+                  onTap: () => _update(() {
+                    s.commonThresholds = val;
+                    if (val) {
+                      for (var k = 1; k < values.length; k++) {
+                        values[k] = values[0];
+                      }
+                    }
+                  }),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: common == val ? AppColors.primary : Colors.transparent,
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                    ),
+                    child: Text(label,
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: common == val ? Colors.white : AppColors.inkSoft)),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(connected ? 'Therabot' : 'Not connected',
-                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 14)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ---------------------------------------------------------------------
-  // Dashboard area: mode cards (or the running session bar) above, and the
-  // cart or the open mode below.
-  // ---------------------------------------------------------------------
-
-  Widget _dashboardArea() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _running ? _runnerBar() : _modeCards(),
-        const SizedBox(height: 14),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadii.xl),
-            child: Navigator(
-              key: _nav,
-              onGenerateRoute: (_) => PageRouteBuilder(
-                pageBuilder: (_, __, ___) =>
-                    ValueListenableBuilder<int>(valueListenable: _tick, builder: (_, __, ___) => _cartView()),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _modeCards() {
-    final cards = [
-      (_Quick.build, Icons.add_rounded, 'Build Session', 'Create a multi-step\nrehabilitation program',
-          AppColors.primary),
-      (_Quick.play, Icons.play_arrow_rounded, 'Quick Play', 'Run saved motions', const Color(0xFF3B9BF5)),
-      (_Quick.trajectory, Icons.timeline_rounded, 'Trajectory', 'Build and run paths', const Color(0xFF14B8A6)),
-      (_Quick.free, Icons.sports_esports_outlined, 'Free Mode', 'Guided movement\nwith games',
-          const Color(0xFF12A06A)),
-      (_Quick.strength, Icons.fitness_center_rounded, 'Strength Test', 'Isometric / Isokinetic /\nElastic',
-          const Color(0xFF7C5CDB)),
-    ];
-    return LayoutBuilder(builder: (context, c) {
-      final fits = c.maxWidth / cards.length >= 172 * _grow(context);
-      final tiles = [
-        for (final (q, icon, title, sub, color) in cards)
-          _ModeCard(
-            icon: icon,
-            title: title,
-            subtitle: sub,
-            color: color,
-            selected: _quick == q,
-            filled: q == _Quick.build,
-            onTap: () => _openQuick(q),
-          ),
-      ];
-      if (fits) {
-        return SizedBox(
-          height: 132 * _grow(context),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < tiles.length; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                Expanded(flex: i == 0 ? 6 : 5, child: tiles[i]),
-              ],
             ],
           ),
         );
-      }
-      return SizedBox(
-        height: 132 * _grow(context),
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: tiles.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 12),
-          itemBuilder: (_, i) => SizedBox(width: (i == 0 ? 210 : 180) * _grow(context), child: tiles[i]),
+    final motors = ['M1 (X)', 'M2 (Z)', 'M3 (Y)'];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
+            spacing: 8,
+            children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.compress_rounded, size: 20, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 14)),
+              ]),
+              toggle(),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (common)
+            Row(children: [
+              Expanded(
+                child: _NumField(
+                  key: ValueKey('${s.key}-common-$title'),
+                  label: 'All motors, both directions',
+                  suffix: 'kg',
+                  value: values[0],
+                  onChanged: (v) => _update(() {
+                    for (var k = 0; k < values.length; k++) {
+                      values[k] = v;
+                    }
+                  }),
+                ),
+              ),
+            ])
+          else
+            LayoutBuilder(builder: (context, c) {
+              final cols = c.maxWidth >= 520 ? 3 : 1;
+              final w = (c.maxWidth - 14 * (cols - 1)) / cols;
+              return Wrap(
+                spacing: 14,
+                runSpacing: 12,
+                children: [
+                  for (var m = 0; m < 3; m++)
+                    SizedBox(
+                      width: w,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(motors[m],
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+                          const SizedBox(height: 6),
+                          Row(children: [
+                            Expanded(
+                              child: _NumField(
+                                key: ValueKey('${s.key}-$title-${m * 2}'),
+                                label: w >= 300 ? 'Forward (–)' : 'Fwd (–)',
+                                suffix: 'kg',
+                                value: values[m * 2],
+                                onChanged: (v) => _update(() => values[m * 2] = v),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _NumField(
+                                key: ValueKey('${s.key}-$title-${m * 2 + 1}'),
+                                label: w >= 300 ? 'Backward (+)' : 'Back (+)',
+                                suffix: 'kg',
+                                value: values[m * 2 + 1],
+                                onChanged: (v) => _update(() => values[m * 2 + 1] = v),
+                              ),
+                            ),
+                          ]),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            }),
+        ],
+      ),
+    );
+  }
+
+  Widget _unityField(SessionStep s) {
+    return _TextFieldBox(
+      key: ValueKey('${s.key}-ip'),
+      label: 'Unity computer IP (game stream)',
+      value: s.unityIp,
+      onChanged: (v) => _update(() => s.unityIp = v.trim()),
+    );
+  }
+
+  Widget _advanced(SessionStep s, List<Widget> children) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: Material(
+          type: MaterialType.transparency,
+          child: ExpansionTile(
+          key: ValueKey('${s.key}-adv'),
+          leading: const Icon(Icons.settings_outlined, color: AppColors.primary),
+          title: const Text('Advanced Options',
+              style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15)),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          children: [
+            for (final c in children) Padding(padding: const EdgeInsets.only(top: 8), child: c),
+          ],
         ),
-      );
-    });
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Running session
+  // ---------------------------------------------------------------------
+
+  Widget _runArea() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _runnerBar(),
+        const SizedBox(height: 14),
+        Expanded(
+          child: _clip(Navigator(
+            key: _runNav,
+            onGenerateRoute: (_) => PageRouteBuilder(
+              pageBuilder: (_, __, ___) => const Material(
+                color: Colors.white,
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ),
+          )),
+        ),
+      ],
+    );
   }
 
   Widget _runnerBar() {
     final s = _runIndex >= 0 && _runIndex < _steps.length ? _steps[_runIndex] : null;
+    final game = s == null || s.game == 'none' ? null : gameById(s.game);
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
       decoration: BoxDecoration(
@@ -692,10 +2038,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17),
                     ),
                     Text(
-                      s == null ? 'Starting…' : 'Step ${_runIndex + 1} of ${_steps.length}  ·  ${s.title}',
+                      s == null
+                          ? 'Starting…'
+                          : 'Step ${_runIndex + 1} of ${_steps.length}  ·  ${s.title}'
+                              '${s.isTimed ? '  ·  ${s.plannedMinutes} min' : ''}'
+                              '${game != null ? '  ·  ${game.name}' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white.withOpacity(0.88), fontSize: 13),
+                      style: TextStyle(color: Colors.white.withOpacity(0.9), fontSize: 13),
                     ),
                   ],
                 ),
@@ -747,11 +2097,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       Icon(done ? Icons.check_rounded : _steps[i].kind.icon,
                           size: 15, color: now ? AppColors.primary : Colors.white),
                       const SizedBox(width: 5),
-                      Text('${i + 1}. ${_steps[i].kind.label}',
+                      Text('${i + 1}. ${_steps[i].kind.short}',
                           style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: now ? AppColors.primary : Colors.white)),
+                              fontSize: 12, fontWeight: FontWeight.w600, color: now ? AppColors.primary : Colors.white)),
                     ],
                   ),
                 );
@@ -762,800 +2110,110 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+}
 
-  // ---------------------------------------------------------------------
-  // Cart (Build Session)
-  // ---------------------------------------------------------------------
+/// Number field that keeps its own text while typing and reports valid
+/// numbers.
+class _NumField extends StatefulWidget {
+  final String label;
+  final String suffix;
+  final double value;
+  final bool allowZero;
+  final ValueChanged<double> onChanged;
 
-  Widget _cartView() {
-    return Material(
-      color: Colors.white,
-      child: LayoutBuilder(builder: (context, c) {
-        // Short screens (small tablets in landscape): the whole cart scrolls
-        // as one page instead of squeezing the step list.
-        if (c.maxHeight < 520) {
-          return ListView(
-            children: [
-              _cartHeader(c.maxWidth >= 860),
-              _addModuleStrip(),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: _sequencePanel(shrink: true),
-              ),
-              _bottomBar(c.maxWidth >= 930 * _grow(context)),
-            ],
-          );
-        }
-        final wide = c.maxWidth >= 860 * _grow(context);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _cartHeader(wide),
-            if (!wide) _addModuleStrip(),
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(wide ? 20 : 14, 4, wide ? 20 : 14, 0),
-                child: wide
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: _sequencePanel()),
-                          const SizedBox(width: 16),
-                          SizedBox(width: c.maxWidth >= 1100 ? 330 : 290, child: _addModulePanel()),
-                        ],
-                      )
-                    : _sequencePanel(),
-              ),
-            ),
-            _bottomBar(c.maxWidth >= 930 * _grow(context)),
-          ],
-        );
-      }),
-    );
+  const _NumField({
+    super.key,
+    required this.label,
+    required this.suffix,
+    required this.value,
+    required this.onChanged,
+    this.allowZero = false,
+  });
+
+  @override
+  State<_NumField> createState() => _NumFieldState();
+}
+
+class _NumFieldState extends State<_NumField> {
+  late final TextEditingController _c = TextEditingController(text: _fmtNum(widget.value));
+
+  static String _fmtNum(double v) => v == v.roundToDouble() ? v.toStringAsFixed(1) : v.toString();
+
+  @override
+  void didUpdateWidget(covariant _NumField old) {
+    super.didUpdateWidget(old);
+    final typed = double.tryParse(_c.text.trim());
+    if (typed != widget.value) _c.text = _fmtNum(widget.value);
   }
 
-  Widget _cartHeader(bool wide) {
-    final title = Row(
-      children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(16)),
-          child: const Icon(Icons.shopping_cart_outlined, color: AppColors.primary, size: 28),
-        ),
-        const SizedBox(width: 14),
-        const Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Build Session',
-                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: AppColors.ink)),
-              Text('Create a custom rehabilitation session with multiple steps (cart)',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, color: AppColors.muted)),
-            ],
-          ),
-        ),
-      ],
-    );
-    final nameField = TextField(
-      controller: _name,
-      enabled: !_running,
-      onChanged: (_) => _tick.value++,
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = double.tryParse(_c.text.trim());
+    final bad = v == null || (widget.allowZero ? v < 0 : v <= 0);
+    return TextField(
+      controller: _c,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
       decoration: InputDecoration(
         isDense: true,
-        labelText: 'Session name',
-        suffixIcon: const Icon(Icons.edit_outlined, size: 18),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+        labelText: widget.label,
+        suffixText: widget.suffix,
+        errorText: bad ? 'Check value' : null,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadii.sm)),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadii.md),
+          borderRadius: BorderRadius.circular(AppRadii.sm),
           borderSide: const BorderSide(color: AppColors.border),
         ),
       ),
-    );
-    final templates = PopupMenuButton<Object>(
-      enabled: !_running,
-      useRootNavigator: true,
-      tooltip: 'Templates',
-      onSelected: (v) {
-        if (v is SessionTemplate) _loadTemplate(v);
-        if (v == 'manage') _go(_Section.sessions);
+      onChanged: (t) {
+        final n = double.tryParse(t.trim());
+        setState(() {});
+        if (n != null && (widget.allowZero ? n >= 0 : n > 0)) widget.onChanged(n);
       },
-      itemBuilder: (_) => [
-        if (_templates.isEmpty)
-          const PopupMenuItem<Object>(enabled: false, child: Text('No saved templates yet')),
-        for (final t in _templates)
-          PopupMenuItem<Object>(
-            value: t,
-            child: Text('${t.name}  ·  ${t.steps.length} steps'),
-          ),
-        const PopupMenuDivider(),
-        const PopupMenuItem<Object>(value: 'manage', child: Text('Manage templates')),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-          border: Border.all(color: AppColors.border),
-          borderRadius: BorderRadius.circular(AppRadii.md),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.layers_outlined, size: 20, color: AppColors.primary),
-            SizedBox(width: 8),
-            Text('Templates', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
-            SizedBox(width: 4),
-            Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.muted),
-          ],
-        ),
-      ),
-    );
-    return Padding(
-      padding: EdgeInsets.fromLTRB(wide ? 20 : 14, 16, wide ? 20 : 14, 12),
-      child: wide
-          ? Row(
-              children: [
-                Expanded(flex: 5, child: title),
-                const SizedBox(width: 16),
-                Expanded(flex: 3, child: nameField),
-                const SizedBox(width: 12),
-                templates,
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                title,
-                const SizedBox(height: 12),
-                Row(children: [Expanded(child: nameField), const SizedBox(width: 10), templates]),
-              ],
-            ),
-    );
-  }
-
-  Widget _sequencePanel({bool shrink = false}) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
-            child: Row(
-              children: [
-                const Icon(Icons.open_with_rounded, color: AppColors.primary, size: 22),
-                const SizedBox(width: 10),
-                const Text('Session Sequence',
-                    style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: AppColors.ink)),
-                const SizedBox(width: 6),
-                Text('(${_steps.length} step${_steps.length == 1 ? '' : 's'})',
-                    style: const TextStyle(fontSize: 14, color: AppColors.muted)),
-                const Spacer(),
-                Flexible(
-                  child: Text('Total: ~ ${_fmt(_totalSeconds)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.inkSoft)),
-                ),
-                const SizedBox(width: 10),
-                TextButton.icon(
-                  onPressed: _running || _steps.isEmpty ? null : _clearAll,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: const Text('Clear all'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.danger,
-                    backgroundColor: AppColors.dangerSoft,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.sm)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          _maybeExpanded(
-            shrink,
-            _steps.isEmpty
-                ? _emptySequence(shrink: shrink)
-                : ReorderableListView.builder(
-                    shrinkWrap: shrink,
-                    physics: shrink ? const NeverScrollableScrollPhysics() : null,
-                    buildDefaultDragHandles: false,
-                    padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-                    itemCount: _steps.length,
-                    onReorder: (a, b) {
-                      if (_running) return;
-                      _update(() {
-                        if (b > a) b -= 1;
-                        _steps.insert(b, _steps.removeAt(a));
-                      });
-                    },
-                    footer: _running ? null : _addStepButton(),
-                    itemBuilder: (_, i) => _stepRow(i, _steps[i]),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _maybeExpanded(bool shrink, Widget child) => shrink ? child : Expanded(child: child);
-
-  Widget _emptySequence({bool shrink = false}) {
-    return ListView(
-      shrinkWrap: shrink,
-      physics: shrink ? const NeverScrollableScrollPhysics() : null,
-      padding: const EdgeInsets.all(18),
-      children: [
-        const SizedBox(height: 18),
-        const Icon(Icons.shopping_cart_outlined, size: 44, color: AppColors.faint),
-        const SizedBox(height: 10),
-        const Text('Your session is empty',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink)),
-        const SizedBox(height: 4),
-        const Text('Add modules to build the session. They run in order, with rest between them.',
-            textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
-        const SizedBox(height: 16),
-        _addStepButton(),
-      ],
-    );
-  }
-
-  Widget _addStepButton() {
-    return Padding(
-      key: const ValueKey('add-step'),
-      padding: const EdgeInsets.only(top: 6),
-      child: PopupMenuButton<StepKind>(
-        tooltip: 'Add step',
-        useRootNavigator: true,
-        onSelected: _addStep,
-        itemBuilder: (_) => [
-          for (final k in StepKind.values)
-            PopupMenuItem(
-              value: k,
-              child: Row(children: [Icon(k.icon, color: k.color), const SizedBox(width: 10), Text(k.label)]),
-            ),
-        ],
-        child: CustomPaint(
-          painter: _DashedBorder(color: AppColors.primary.withOpacity(0.45)),
-          child: const SizedBox(
-            height: 54,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.add_rounded, color: AppColors.primary),
-                SizedBox(width: 8),
-                Text('Add Step',
-                    style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary, fontSize: 15.5)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _stepRow(int i, SessionStep s) {
-    final expanded = _expanded == s.key;
-    final now = _running && i == _runIndex;
-    final done = _running && _doneSteps.contains(i);
-    final color = s.kind.color;
-    return Padding(
-      key: s.key,
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(AppRadii.md),
-          border: Border.all(color: now ? AppColors.primary : AppColors.border, width: now ? 1.6 : 1),
-          boxShadow: AppShadows.card,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(AppRadii.md),
-              onTap: _running ? null : () => _update(() => _expanded = expanded ? null : s.key),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 10, 6, 10),
-                child: Row(
-                  children: [
-                    ReorderableDragStartListener(
-                      index: i,
-                      enabled: !_running,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                        child: Icon(Icons.drag_indicator_rounded, color: AppColors.faint),
-                      ),
-                    ),
-                    Container(
-                      width: 34,
-                      height: 34,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: done ? AppColors.success : (now ? AppColors.primary : AppColors.surfaceMuted),
-                      ),
-                      child: done
-                          ? const Icon(Icons.check_rounded, color: Colors.white, size: 18)
-                          : Text('${i + 1}',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w800, color: now ? Colors.white : AppColors.ink)),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration:
-                          BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(12)),
-                      child: Icon(s.kind.icon, color: color, size: 26),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(s.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
-                          const SizedBox(height: 3),
-                          Text(s.facts.join('  |  '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceMuted,
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                        border: Border.all(color: AppColors.divider),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.schedule_rounded, size: 15, color: AppColors.muted),
-                          const SizedBox(width: 5),
-                          Text('~ ${_fmt(s.estimateSeconds())}',
-                              style: const TextStyle(
-                                  fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
-                        ],
-                      ),
-                    ),
-                    if (!_running) ...[
-                      Icon(expanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                          color: AppColors.muted),
-                      _iconBtn(Icons.edit_outlined, 'Edit', AppColors.primary,
-                          () => _update(() => _expanded = expanded ? null : s.key)),
-                      _iconBtn(Icons.copy_rounded, 'Duplicate', AppColors.primary, () => _duplicate(s)),
-                      _iconBtn(Icons.delete_outline_rounded, 'Delete', AppColors.danger, () => _remove(s)),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            if (expanded && !_running) ...[
-              const Divider(height: 1, color: AppColors.divider),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                child: _stepEditor(s),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _iconBtn(IconData icon, String tip, Color color, VoidCallback onTap) => IconButton(
-        tooltip: tip,
-        visualDensity: VisualDensity.compact,
-        onPressed: onTap,
-        icon: Icon(icon, color: color, size: 21),
-      );
-
-  /// Inline settings for a step: the same options its mode page uses.
-  Widget _stepEditor(SessionStep s) {
-    switch (s.kind) {
-      case StepKind.trajectory:
-      case StepKind.playMotion:
-        final isPath = s.kind == StepKind.trajectory;
-        final options = isPath
-            ? [for (final p in _paths) (p.name, '${p.name}  ·  ${p.points.length} points')]
-            : [for (final m in _motions) (m.id, m.name)];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (options.isEmpty)
-              Text(
-                isPath
-                    ? 'No saved paths yet. Open Trajectory above, build a path and save it.'
-                    : 'No recorded motions yet. Open Quick Play or the Motion Library to record one.',
-                style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600),
-              )
-            else
-              DropdownButtonFormField<String>(
-                value: options.any((o) => o.$1 == s.refId) ? s.refId : null,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: isPath ? 'Saved path' : 'Recorded motion',
-                  isDense: true,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
-                ),
-                items: [
-                  for (final o in options)
-                    DropdownMenuItem(value: o.$1, child: Text(o.$2, overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) => _update(() {
-                  s.refId = v;
-                  s.refName = isPath ? v : _motions.where((m) => m.id == v).firstOrNull?.name;
-                }),
-              ),
-            const SizedBox(height: 12),
-            MotionConfigEditor(settings: s.settings, onChanged: () => _update(() {})),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SizedBox(
-                width: 260,
-                child: NumberStepper(
-                  label: 'Rest after this step',
-                  value: s.settings.restAfterSeconds,
-                  min: 0,
-                  max: 600,
-                  step: 10,
-                  suffix: 's',
-                  onChanged: (v) => _update(() => s.settings.restAfterSeconds = v),
-                ),
-              ),
-            ),
-          ],
-        );
-      case StepKind.freeMode:
-      case StepKind.game:
-      case StepKind.strength:
-        final kinds = s.kind == StepKind.strength ? strengthKinds : freeModeKinds;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final e in kinds.entries)
-                  ChoiceChip(
-                    label: Text(e.value),
-                    selected: s.variant == e.key,
-                    onSelected: (_) => _update(() => s.variant = e.key),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 14,
-              runSpacing: 10,
-              children: [
-                SizedBox(
-                  width: 230,
-                  child: NumberStepper(
-                    label: 'Planned time',
-                    value: s.plannedMinutes,
-                    min: 1,
-                    max: 60,
-                    suffix: 'min',
-                    onChanged: (v) => _update(() => s.plannedMinutes = v),
-                  ),
-                ),
-                SizedBox(
-                  width: 230,
-                  child: NumberStepper(
-                    label: 'Rest after',
-                    value: s.restSeconds,
-                    min: 0,
-                    max: 600,
-                    step: 10,
-                    suffix: 's',
-                    onChanged: (v) => _update(() => s.restSeconds = v),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              s.kind == StepKind.strength
-                  ? 'The test opens with its usual setup. Run it, then tap Next step to continue.'
-                  : 'Free Mode opens with this mode chosen. Set forces, start and stop as usual, then tap Next step.',
-              style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
-            ),
-          ],
-        );
-      case StepKind.rest:
-        return SizedBox(
-          width: 260,
-          child: NumberStepper(
-            label: 'Rest length',
-            value: s.restSeconds,
-            min: 10,
-            max: 900,
-            step: 10,
-            suffix: 's',
-            onChanged: (v) => _update(() => s.restSeconds = v),
-          ),
-        );
-    }
-  }
-
-  Widget _addModulePanel() {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: ListView(
-        key: const ValueKey('add-module-list'),
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(left: 6, bottom: 10),
-            child: Text('Add Module',
-                style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: AppColors.ink)),
-          ),
-          for (final k in StepKind.values) ...[
-            _moduleTile(k),
-            const SizedBox(height: 8),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _addModuleStrip() {
-    return SizedBox(
-      height: 64,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        scrollDirection: Axis.horizontal,
-        itemCount: StepKind.values.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final k = StepKind.values[i];
-          return ActionChip(
-            onPressed: _running ? null : () => _addStep(k),
-            avatar: Icon(k.icon, color: k.color, size: 20),
-            label: Text(k.label, style: const TextStyle(fontWeight: FontWeight.w600)),
-            backgroundColor: Colors.white,
-            side: const BorderSide(color: AppColors.border),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _moduleTile(StepKind k) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(AppRadii.md),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadii.md),
-        onTap: _running ? null : () => _addStep(k),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 10, 6, 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadii.md),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(color: k.color.withOpacity(0.12), borderRadius: BorderRadius.circular(12)),
-                child: Icon(k.icon, color: k.color),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(k.label,
-                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 14.5)),
-                    Text(k.blurb,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11.5, color: AppColors.muted, height: 1.3)),
-                  ],
-                ),
-              ),
-              const Icon(Icons.add_rounded, color: AppColors.primary),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _bottomBar(bool wide) {
-    final stats = [
-      _Stat(icon: Icons.schedule_rounded, label: 'Estimated Duration', value: '~ ${_fmt(_totalSeconds)}'),
-      _Stat(icon: Icons.layers_outlined, label: 'Total Steps', value: '${_steps.length}'),
-    ];
-    final repeat = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.repeat_rounded, color: AppColors.primary),
-        const SizedBox(width: 8),
-        const Text('Auto Repeat', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
-        const SizedBox(width: 6),
-        Switch(value: _autoRepeat, onChanged: (v) => _update(() => _autoRepeat = v)),
-      ],
-    );
-    final save = OutlinedButton.icon(
-      onPressed: _running ? null : _saveTemplate,
-      icon: const Icon(Icons.save_outlined),
-      label: const Text('Save as Template'),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.primary,
-        side: const BorderSide(color: AppColors.border),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
-        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 14),
-      ),
-    );
-    final start = FilledButton.icon(
-      onPressed: _running ? _stopSession : _startSession,
-      icon: Icon(_running ? Icons.stop_rounded : Icons.play_arrow_rounded),
-      label: Text(_running ? 'Stop Session' : 'Start Session'),
-      style: FilledButton.styleFrom(
-        backgroundColor: _running ? AppColors.danger : AppColors.primary,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 17),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
-        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w800, fontSize: 16),
-      ),
-    );
-    return Container(
-      margin: EdgeInsets.fromLTRB(wide ? 20 : 14, 12, wide ? 20 : 14, wide ? 16 : 12),
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: AppColors.divider),
-        boxShadow: AppShadows.card,
-      ),
-      child: wide
-          ? Row(
-              children: [
-                stats[0],
-                _vDivider(),
-                stats[1],
-                _vDivider(),
-                repeat,
-                const Spacer(),
-                save,
-                const SizedBox(width: 12),
-                start,
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(children: [
-                  Expanded(child: stats[0]),
-                  Expanded(child: stats[1]),
-                  repeat,
-                ]),
-                const SizedBox(height: 10),
-                Row(children: [Expanded(child: save), const SizedBox(width: 10), Expanded(child: start)]),
-              ],
-            ),
-    );
-  }
-
-  Widget _vDivider() => Container(
-        width: 1,
-        height: 36,
-        margin: const EdgeInsets.symmetric(horizontal: 12),
-        color: AppColors.divider,
-      );
-
-  // ---------------------------------------------------------------------
-  // Sessions: templates and recent sessions for this patient
-  // ---------------------------------------------------------------------
-
-  Widget _sessionsView() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-        boxShadow: AppShadows.card,
-      ),
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text('Session templates',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
-          const SizedBox(height: 4),
-          const Text('Saved from Build Session with "Save as Template". Load one into the cart to run it again.',
-              style: TextStyle(color: AppColors.muted)),
-          const SizedBox(height: 12),
-          if (_templates.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Text('No templates yet.', style: TextStyle(color: AppColors.faint)),
-            ),
-          for (final t in _templates)
-            Card(
-              elevation: 0,
-              margin: const EdgeInsets.only(bottom: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadii.md),
-                side: const BorderSide(color: AppColors.border),
-              ),
-              child: ListTile(
-                leading: const Icon(Icons.layers_outlined, color: AppColors.primary),
-                title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(
-                    '${t.steps.length} steps  ·  ${t.steps.map((s) => s.kind.label).join(', ')}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton(onPressed: () => _loadTemplate(t), child: const Text('Load')),
-                    IconButton(
-                      tooltip: 'Delete template',
-                      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
-                      onPressed: () async {
-                        await SessionTemplateStore.instance.delete(t.name);
-                        _loadData();
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          const SizedBox(height: 18),
-          Text('Recent sessions · ${widget.patientName}',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
-          const SizedBox(height: 8),
-          if (_history.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: Text('No sessions recorded yet for this patient.', style: TextStyle(color: AppColors.faint)),
-            ),
-          for (final h in _history.take(20))
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: AppColors.primarySoft,
-                child: Icon(h.completed ? Icons.check_rounded : Icons.stop_rounded, color: AppColors.primary),
-              ),
-              title: Text(h.mode, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(h.summary, maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: Text(
-                '${DateFormat('d MMM, HH:mm').format(h.startedAt)}\n${_fmt(h.duration.inSeconds)}',
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontSize: 12, color: AppColors.muted),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
 
-/// "8 min 30 s" style.
+class _TextFieldBox extends StatefulWidget {
+  final String label;
+  final String value;
+  final ValueChanged<String> onChanged;
+  const _TextFieldBox({super.key, required this.label, required this.value, required this.onChanged});
+
+  @override
+  State<_TextFieldBox> createState() => _TextFieldBoxState();
+}
+
+class _TextFieldBoxState extends State<_TextFieldBox> {
+  late final TextEditingController _c = TextEditingController(text: widget.value);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _c,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: widget.label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadii.sm)),
+      ),
+      onChanged: widget.onChanged,
+    );
+  }
+}
+
 /// Grows fixed sizes with the tablet's font size setting.
 double _grow(BuildContext context) => MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6).toDouble();
 
@@ -1588,10 +2246,13 @@ class _Stat extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-              Text(value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(value,
+                    maxLines: 1,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
+              ),
             ],
           ),
         ),
@@ -1775,7 +2436,7 @@ class _Sidebar extends StatelessWidget {
                     children: [
                       Icon(icon, color: color, size: 24),
                       const SizedBox(height: 4),
-                      Text(label,
+                      Text(label == 'Motion Library' ? 'Library' : label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,

@@ -18,7 +18,10 @@ class IsometricTestScreen extends StatefulWidget {
   /// True when shown inside the Strength Test page (no own app bar).
   final bool embedded;
 
-  const IsometricTestScreen({super.key, this.embedded = false});
+  /// Session cart: close the page (returning true) after this many seconds.
+  final int? runSeconds;
+
+  const IsometricTestScreen({super.key, this.embedded = false, this.runSeconds});
 
   @override
   State<IsometricTestScreen> createState() => _IsometricTestScreenState();
@@ -50,12 +53,34 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
     try {
       await BleLink.instance.startStrengthTest();
       _recorder.start();
+      _startAutoClose();
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _starting = false);
     }
+  }
+
+  Timer? _autoTimer;
+  int? _autoLeft;
+
+  void _startAutoClose() {
+    final seconds = widget.runSeconds ?? 0;
+    if (seconds <= 0) return;
+    _autoTimer?.cancel();
+    _autoLeft = seconds;
+    _autoTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      setState(() => _autoLeft = (_autoLeft ?? 0) - 1);
+      if ((_autoLeft ?? 0) <= 0) {
+        t.cancel();
+        Navigator.of(context).pop(true);
+      }
+    });
   }
 
   void _onSample(List<double> sample) {
@@ -75,6 +100,7 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
 
   @override
   void dispose() {
+    _autoTimer?.cancel();
     _sub?.cancel();
     // The isometric test has no explicit end, so leaving the screen ends it.
     unawaited(_recorder.finish());
