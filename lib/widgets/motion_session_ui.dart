@@ -269,7 +269,7 @@ class _MotionConfigEditorState extends State<MotionConfigEditor> {
           if (s.mode.needsThreshold) ...[
             const SizedBox(height: 14),
             _section(
-              'Force thresholds (kg) — minimum force per motor and direction',
+              'Force thresholds (kg)',
               _thresholdGrid(wide),
             ),
           ],
@@ -309,12 +309,11 @@ class _MotionConfigEditorState extends State<MotionConfigEditor> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          label.toUpperCase(),
+          label,
           style: const TextStyle(
-            fontSize: 10.5,
-            letterSpacing: 0.6,
-            fontWeight: FontWeight.w700,
-            color: AppColors.muted,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.inkSoft,
           ),
         ),
         const SizedBox(height: 8),
@@ -420,44 +419,49 @@ class _ModePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (final m in PlaybackMode.values) ...[
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadii.md),
-              onTap: enabled ? () => onChanged(m) : null,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: BoxDecoration(
-                  color: m == value ? modeColor(m).withOpacity(0.10) : Colors.white,
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                  border: Border.all(
-                    color: m == value ? modeColor(m) : AppColors.border,
-                    width: m == value ? 1.6 : 1,
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Row(
+        children: [
+          for (final m in PlaybackMode.values)
+            Expanded(
+              child: GestureDetector(
+                onTap: enabled ? () => onChanged(m) : null,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    color: m == value ? Colors.white : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                    boxShadow: m == value
+                        ? [BoxShadow(color: AppColors.navy.withOpacity(0.08), blurRadius: 8, offset: const Offset(0, 2))]
+                        : null,
                   ),
-                ),
-                child: Column(
-                  children: [
-                    Icon(modeIcon(m), size: 22, color: modeColor(m)),
-                    const SizedBox(height: 4),
-                    Text(
-                      m.label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: m == value ? FontWeight.w700 : FontWeight.w600,
-                        color: m == value ? AppColors.ink : AppColors.inkSoft,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(modeIcon(m), size: 17, color: m == value ? modeColor(m) : AppColors.faint),
+                      const SizedBox(width: 6),
+                      Text(
+                        m.label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: m == value ? FontWeight.w600 : FontWeight.w500,
+                          color: m == value ? AppColors.ink : AppColors.muted,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (m != PlaybackMode.values.last) const SizedBox(width: 8),
         ],
-      ],
+      ),
     );
   }
 }
@@ -684,8 +688,9 @@ class NumberStepper extends StatelessWidget {
   }
 }
 
-/// One motion card inside a session list: header with number, name and a
-/// summary of its settings; tapping the header expands the inline editor.
+/// One motion card inside a session list: number, name and a one-line
+/// summary; tapping it expands the inline editor. Secondary actions sit in a
+/// single overflow menu to keep the card calm.
 class SessionMotionTile extends StatelessWidget {
   final int index;
   final String name;
@@ -701,7 +706,9 @@ class SessionMotionTile extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback? onApplyToAll;
   final Widget? dragHandle;
-  final List<Widget> extraActions;
+
+  /// Extra overflow-menu entries: (label, icon, action).
+  final List<(String, IconData, VoidCallback?)> menuActions;
   final bool countsOnly;
 
   const SessionMotionTile({
@@ -720,25 +727,40 @@ class SessionMotionTile extends StatelessWidget {
     this.done = false,
     this.onApplyToAll,
     this.dragHandle,
-    this.extraActions = const [],
+    this.menuActions = const [],
     this.countsOnly = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final error = countsOnly ? null : settings.validate();
-    final accent = running
+    final summary = [
+      if (!countsOnly) settings.mode.label,
+      '${settings.sets} ${settings.sets == 1 ? 'set' : 'sets'} × ${settings.reps} ${settings.reps == 1 ? 'rep' : 'reps'}',
+      if (!countsOnly) '${settings.speed.toStringAsFixed(2)}x',
+      if (settings.setRestSeconds > 0) '${formatDuration(settings.setRestSeconds)} set rest',
+    ].join('  ·  ');
+
+    final badgeColor = done
         ? AppColors.success
-        : expanded
-            ? AppColors.primary
-            : AppColors.border;
+        : running
+            ? AppColors.success
+            : AppColors.primary;
+
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: accent, width: expanded || running ? 1.6 : 1),
-        boxShadow: expanded ? AppShadows.raised : AppShadows.card,
+        border: Border.all(
+          color: running
+              ? AppColors.success
+              : expanded
+                  ? AppColors.primary.withOpacity(0.55)
+                  : Colors.transparent,
+          width: 1.4,
+        ),
+        boxShadow: AppShadows.card,
       ),
       child: Column(
         children: [
@@ -746,70 +768,38 @@ class SessionMotionTile extends StatelessWidget {
             onTap: onToggle,
             borderRadius: BorderRadius.circular(AppRadii.lg),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+              padding: const EdgeInsets.fromLTRB(16, 14, 6, 14),
               child: Row(
                 children: [
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 34,
+                    height: 34,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: done
-                          ? AppColors.successSoft
-                          : running
-                              ? AppColors.success
-                              : AppColors.primary,
-                      borderRadius: BorderRadius.circular(AppRadii.md),
+                      color: badgeColor.withOpacity(0.10),
+                      shape: BoxShape.circle,
                     ),
                     child: done
-                        ? const Icon(Icons.check_rounded, color: AppColors.success)
+                        ? const Icon(Icons.check_rounded, size: 18, color: AppColors.success)
                         : Text(
                             '${index + 1}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                            ),
+                            style: TextStyle(color: badgeColor, fontWeight: FontWeight.w700, fontSize: 14),
                           ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            Text(
-                              'MOTION ${index + 1}',
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                letterSpacing: 0.7,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                            if (running) ...[
-                              const SizedBox(width: 8),
-                              const _Tag(text: 'RUNNING', color: AppColors.success),
-                            ],
-                            if (error != null) ...[
-                              const SizedBox(width: 8),
-                              const _Tag(text: 'CHECK SETTINGS', color: AppColors.danger),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Icon(icon, size: 16, color: AppColors.inkSoft),
-                            const SizedBox(width: 6),
                             Flexible(
                               child: Text(
                                 name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                   fontSize: 15.5,
                                   color: AppColors.ink,
                                 ),
@@ -817,51 +807,93 @@ class SessionMotionTile extends StatelessWidget {
                             ),
                             if (detail != null) ...[
                               const SizedBox(width: 8),
-                              Text(detail!, style: const TextStyle(fontSize: 11.5, color: AppColors.faint)),
+                              Text(detail!, style: const TextStyle(fontSize: 12, color: AppColors.faint)),
+                            ],
+                            if (running) ...[
+                              const SizedBox(width: 8),
+                              const _Tag(text: 'Running', color: AppColors.success),
+                            ],
+                            if (error != null) ...[
+                              const SizedBox(width: 8),
+                              const _Tag(text: 'Check settings', color: AppColors.danger),
                             ],
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
+                        const SizedBox(height: 3),
+                        Row(
                           children: [
-                            if (!countsOnly)
-                              _Tag(
-                                text: settings.mode.label,
-                                color: modeColor(settings.mode),
-                                icon: modeIcon(settings.mode),
+                            if (!countsOnly) ...[
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: modeColor(settings.mode),
+                                  shape: BoxShape.circle,
+                                ),
                               ),
-                            _Tag(
-                              text: '${settings.sets} ${settings.sets == 1 ? 'set' : 'sets'} × '
-                                  '${settings.reps} ${settings.reps == 1 ? 'rep' : 'reps'}',
-                              color: AppColors.inkSoft,
+                              const SizedBox(width: 7),
+                            ],
+                            Flexible(
+                              child: Text(
+                                summary,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                              ),
                             ),
-                            if (!countsOnly)
-                              _Tag(text: '${settings.speed.toStringAsFixed(2)}x speed', color: AppColors.inkSoft),
-                            if (settings.setRestSeconds > 0)
-                              _Tag(
-                                text: '${formatDuration(settings.setRestSeconds)} between sets',
-                                color: AppColors.inkSoft,
-                              ),
                           ],
                         ),
                       ],
                     ),
                   ),
-                  ...extraActions,
-                  IconButton(
-                    tooltip: expanded ? 'Collapse' : 'Configure',
-                    onPressed: onToggle,
-                    icon: Icon(
-                      expanded ? Icons.expand_less_rounded : Icons.tune_rounded,
-                      color: AppColors.primary,
-                    ),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: const Icon(Icons.expand_more_rounded, color: AppColors.faint),
                   ),
-                  IconButton(
-                    tooltip: 'Remove from session',
-                    onPressed: enabled ? onRemove : null,
-                    icon: const Icon(Icons.close_rounded, color: AppColors.danger),
+                  PopupMenuButton<int>(
+                    tooltip: 'More',
+                    enabled: enabled,
+                    icon: const Icon(Icons.more_horiz_rounded, color: AppColors.faint),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+                    onSelected: (i) {
+                      if (i == -1) {
+                        onRemove();
+                      } else if (i == -2) {
+                        onApplyToAll?.call();
+                      } else {
+                        menuActions[i].$3?.call();
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      for (var i = 0; i < menuActions.length; i++)
+                        PopupMenuItem(
+                          value: i,
+                          enabled: menuActions[i].$3 != null,
+                          child: Row(children: [
+                            Icon(menuActions[i].$2, size: 19, color: AppColors.inkSoft),
+                            const SizedBox(width: 10),
+                            Text(menuActions[i].$1),
+                          ]),
+                        ),
+                      if (onApplyToAll != null)
+                        const PopupMenuItem(
+                          value: -2,
+                          child: Row(children: [
+                            Icon(Icons.copy_all_rounded, size: 19, color: AppColors.inkSoft),
+                            SizedBox(width: 10),
+                            Text('Use settings for all motions'),
+                          ]),
+                        ),
+                      const PopupMenuItem(
+                        value: -1,
+                        child: Row(children: [
+                          Icon(Icons.delete_outline_rounded, size: 19, color: AppColors.danger),
+                          SizedBox(width: 10),
+                          Text('Remove', style: TextStyle(color: AppColors.danger)),
+                        ]),
+                      ),
+                    ],
                   ),
                   if (dragHandle != null) dragHandle!,
                 ],
@@ -874,11 +906,10 @@ class SessionMotionTile extends StatelessWidget {
             firstChild: const SizedBox(width: double.infinity),
             secondChild: Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Divider(height: 18, color: AppColors.divider),
                   if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
@@ -889,7 +920,6 @@ class SessionMotionTile extends StatelessWidget {
                       settings: settings,
                       onChanged: onChanged,
                       enabled: enabled,
-                      onApplyToAll: onApplyToAll,
                       countsOnly: countsOnly,
                     ),
                 ],
@@ -905,36 +935,23 @@ class SessionMotionTile extends StatelessWidget {
 class _Tag extends StatelessWidget {
   final String text;
   final Color color;
-  final IconData? icon;
 
-  const _Tag({required this.text, required this.color, this.icon});
+  const _Tag({required this.text, required this.color});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.09),
+        color: color.withOpacity(0.10),
         borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 12, color: color),
-            const SizedBox(width: 4),
-          ],
-          Text(
-            text,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
-          ),
-        ],
-      ),
+      child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
     );
   }
 }
 
-/// The gap between two motions: shows and edits the rest before the next one.
+/// The gap between two motions: a quiet line with an editable rest pill.
 class RestBetweenConnector extends StatelessWidget {
   final int seconds;
   final bool enabled;
@@ -953,36 +970,49 @@ class RestBetweenConnector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+    final color = active ? AppColors.mint : AppColors.muted;
+    Widget step(IconData icon, int next) {
+      final ok = enabled && next != seconds;
+      return InkWell(
+        customBorder: const CircleBorder(),
+        onTap: ok ? () => onChanged(next) : null,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(icon, size: 16, color: ok ? AppColors.primary : AppColors.faint),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 48,
       child: Row(
         children: [
-          const SizedBox(width: 30),
-          Container(width: 2, height: 44, color: active ? AppColors.mint : AppColors.border),
-          const SizedBox(width: 18),
-          Icon(Icons.hourglass_bottom_rounded, size: 18, color: active ? AppColors.mint : AppColors.muted),
-          const SizedBox(width: 6),
-          Text(
-            active && remaining != null
-                ? 'Resting • ${formatDuration(remaining!)} left'
-                : 'Rest before next motion',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: active ? AppColors.mint : AppColors.muted,
+          const SizedBox(width: 32),
+          Container(width: 2, color: active ? AppColors.mint : AppColors.divider),
+          const SizedBox(width: 20),
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+            decoration: BoxDecoration(
+              color: active ? AppColors.mintSoft : Colors.white,
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              border: Border.all(color: active ? AppColors.mint.withOpacity(0.4) : AppColors.divider),
             ),
-          ),
-          const SizedBox(width: 10),
-          NumberStepper(
-            label: 'Rest',
-            value: seconds,
-            min: 0,
-            max: 900,
-            step: 5,
-            suffix: 's',
-            dense: true,
-            enabled: enabled,
-            onChanged: onChanged,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.timer_outlined, size: 15, color: color),
+                const SizedBox(width: 6),
+                Text(
+                  active && remaining != null
+                      ? 'Resting · ${formatDuration(remaining!)} left'
+                      : 'Rest ${formatDuration(seconds)}',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: active ? AppColors.mint : AppColors.inkSoft),
+                ),
+                const SizedBox(width: 4),
+                step(Icons.remove_rounded, (seconds - 5).clamp(0, 900).toInt()),
+                step(Icons.add_rounded, (seconds + 5).clamp(0, 900).toInt()),
+              ],
+            ),
           ),
         ],
       ),

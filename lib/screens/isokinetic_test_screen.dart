@@ -718,7 +718,7 @@ class _IsokineticTestScreenState
                     final m = filtered[i];
                     final count = _countInSession(m);
                     return Material(
-                      color: count > 0 ? AppColors.primarySoft.withOpacity(0.6) : Colors.transparent,
+                      color: count > 0 ? AppColors.primarySoft.withOpacity(0.45) : Colors.transparent,
                       borderRadius: BorderRadius.circular(AppRadii.md),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(AppRadii.md),
@@ -730,11 +730,11 @@ class _IsokineticTestScreenState
                               Container(
                                 width: 40,
                                 height: 40,
-                                decoration: BoxDecoration(
-                                  gradient: AppColors.buttonGradient,
-                                  borderRadius: BorderRadius.circular(12),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primarySoft,
+                                  shape: BoxShape.circle,
                                 ),
-                                child: const Icon(Icons.speed_rounded, color: Colors.white, size: 22),
+                                child: const Icon(Icons.speed_rounded, color: AppColors.primary, size: 20),
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -753,20 +753,11 @@ class _IsokineticTestScreenState
                                 ),
                               ),
                               if (count > 0)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary,
-                                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                                  ),
-                                  child: Text(count == 1 ? 'Added' : 'Added ×$count',
-                                      style: const TextStyle(
-                                          color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
-                                ),
+                                Text(count == 1 ? '✓ Added' : '✓ ×$count', style: const TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.w600)),
                               IconButton(
                                 tooltip: 'Add to test',
                                 onPressed: () => _addToSetup(m),
-                                icon: const Icon(Icons.add_circle_rounded, color: AppColors.primary),
+                                icon: const Icon(Icons.add_rounded, color: AppColors.primary),
                               ),
                             ],
                           ),
@@ -780,7 +771,6 @@ class _IsokineticTestScreenState
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(AppRadii.lg),
-          border: Border.all(color: AppColors.border),
           boxShadow: AppShadows.card,
         ),
         child: Column(

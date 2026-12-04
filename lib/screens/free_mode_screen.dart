@@ -616,62 +616,35 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        height: 132,
-        padding: const EdgeInsets.all(12),
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? AppColors.primarySoft : AppColors.surfaceMuted,
-          borderRadius: BorderRadius.circular(AppRadii.lg),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
-            width: selected ? 1.6 : 1,
-          ),
-          boxShadow: selected ? AppShadows.card : null,
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          boxShadow: selected
+              ? [BoxShadow(color: AppColors.navy.withOpacity(0.08), blurRadius: 10, offset: const Offset(0, 2))]
+              : null,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    gradient: selected ? AppColors.buttonGradient : null,
-                    color: selected ? null : AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(icon, size: 21, color: selected ? Colors.white : AppColors.primary),
-                ),
-                const Spacer(),
-                AnimatedOpacity(
-                  opacity: selected ? 1 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: const Icon(Icons.check_circle_rounded, size: 20, color: AppColors.primary),
-                ),
-              ],
-            ),
-            const Spacer(),
-            Text(
-              title,
-              maxLines: 2,
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.15,
-                fontWeight: FontWeight.w700,
-                color: AppColors.ink,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              subtitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                height: 1.2,
-                color: AppColors.muted,
+            Icon(icon, size: 20, color: selected ? AppColors.primary : AppColors.faint),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: selected ? AppColors.ink : AppColors.muted)),
+                  Text(subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11.5, color: AppColors.faint)),
+                ],
               ),
             ),
           ],
@@ -686,49 +659,24 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     required TextEditingController backwardController,
   }) {
     final enabled = !_running && !_busy && !_homing;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(motor, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
-          const SizedBox(height: 9),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: forwardController,
-                  enabled: enabled,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Forward (− force)',
-                    suffixText: 'kg',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: backwardController,
-                  enabled: enabled,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Backward (+ force)',
-                    suffixText: 'kg',
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
+    Widget field(TextEditingController c, String label) => Expanded(
+          child: TextField(
+            controller: c,
+            enabled: enabled,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: label, suffixText: 'kg', isDense: true),
           ),
-        ],
-      ),
+        );
+    return Row(
+      children: [
+        SizedBox(
+          width: 110,
+          child: Text(motor, style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
+        ),
+        field(forwardController, 'Forward (−)'),
+        const SizedBox(width: 10),
+        field(backwardController, 'Backward (+)'),
+      ],
     );
   }
 
@@ -809,7 +757,6 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: AppColors.border),
         boxShadow: AppShadows.card,
       ),
       child: Column(
@@ -850,7 +797,14 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              border: Border.all(color: AppColors.divider),
+            ),
+            child: Row(
             children: [
               Expanded(
                 child: _modeButton(
@@ -866,7 +820,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                           }),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 4),
               Expanded(
                 child: _modeButton(
                   title: 'Restricted',
@@ -881,7 +835,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                           }),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 4),
               Expanded(
                 child: _modeButton(
                   title: 'Play in Motion',
@@ -897,6 +851,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                 ),
               ),
             ],
+          ),
           ),
           if (_restricted) ...[
             const SizedBox(height: 16),
@@ -1007,13 +962,13 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
             forwardController: _m1ForwardController,
             backwardController: _m1BackwardController,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           _motorThresholdRow(
             motor: 'Motor 2 (Z)',
             forwardController: _m2ForwardController,
             backwardController: _m2BackwardController,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           _motorThresholdRow(
             motor: 'Motor 3 (Y)',
             forwardController: _m3ForwardController,
@@ -1120,7 +1075,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(AppRadii.lg),
-            border: Border.all(color: color.withOpacity(0.5), width: 1.4),
+            
             boxShadow: AppShadows.card,
           ),
           child: Column(

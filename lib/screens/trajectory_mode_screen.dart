@@ -1421,7 +1421,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       _completed = 0;
     });
     _generatePath();
-    setState(() => _status = '"${e.name}" shown in the preview.');
+    setState(() => _status = '"${e.name}" loaded into the point editor.');
   }
 
   Future<void> _runSession() async {
@@ -2086,8 +2086,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             ),
             child: Column(
               children: [
-                _buildSteps(),
-                const SizedBox(height: 12),
                 if (wide)
                   _buildWide()
                 else
@@ -2211,37 +2209,18 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
 
   Widget _stage(int n, String title, String subtitle, IconData icon, {bool done = false}) {
     return Padding(
-      padding: const EdgeInsets.only(left: 2, top: 6, bottom: 10),
-      child: Row(
+      padding: const EdgeInsets.only(left: 4, top: 4, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: done ? AppColors.buttonGradient : null,
-              color: done ? null : AppColors.primarySoft,
-            ),
-            child: done
-                ? const Icon(Icons.check_rounded, color: Colors.white, size: 18)
-                : Text('$n',
-                    style: const TextStyle(
-                        color: AppColors.primary, fontWeight: FontWeight.w800, fontSize: 13)),
-          ),
-          const SizedBox(width: 10),
-          Icon(icon, size: 18, color: AppColors.primary),
-          const SizedBox(width: 6),
           Text(title,
               style: const TextStyle(
-                  fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink, letterSpacing: -0.2)),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-          ),
+                  fontWeight: FontWeight.w700, fontSize: 20, color: AppColors.ink, letterSpacing: -0.3)),
+          const SizedBox(height: 2),
+          Text(subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, color: AppColors.muted)),
         ],
       ),
     );
@@ -2606,7 +2585,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
             const SizedBox(height: 5),
             if (_points.isEmpty)
               const SizedBox(
-                height: 150,
+                height: 90,
                 child: Center(
                   child: Text(
                     'No points added yet',
@@ -2808,13 +2787,17 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       child: Row(
         children: [
           Expanded(child: _title('Motion Sequence', Icons.playlist_play_rounded)),
-          OutlinedButton.icon(
+          TextButton.icon(
+            style: TextButton.styleFrom(backgroundColor: AppColors.primarySoft, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), shape: const StadiumBorder()),
+            
             onPressed: running || _busy ? null : _pickSavedForSession,
             icon: const Icon(Icons.folder_open_outlined, size: 18),
             label: const Text('Add saved'),
           ),
           const SizedBox(width: 8),
-          OutlinedButton.icon(
+          TextButton.icon(
+            style: TextButton.styleFrom(backgroundColor: AppColors.primarySoft, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), shape: const StadiumBorder()),
+            
             onPressed: running || _busy || _points.isEmpty ? null : _addCurrentPathToSession,
             icon: const Icon(Icons.add_road_rounded, size: 18),
             label: const Text('Add current path'),
@@ -2955,12 +2938,9 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                         _show('Settings copied to all ${_session.length} motions.');
                       }
                     : null,
-                extraActions: [
-                  IconButton(
-                    tooltip: 'Show in preview',
-                    onPressed: running || _busy ? null : () => _previewSessionEntry(e),
-                    icon: const Icon(Icons.visibility_outlined, color: AppColors.muted),
-                  ),
+                menuActions: [
+                  ('Show path in editor', Icons.edit_location_alt_outlined,
+                      running || _busy ? null : () => _previewSessionEntry(e)),
                 ],
                 dragHandle: running
                     ? null
@@ -3349,7 +3329,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: AppColors.border),
         boxShadow: AppShadows.card,
       ),
       child: child,
