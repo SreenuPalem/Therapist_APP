@@ -7,11 +7,15 @@ import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
 import 'bluetooth_screen.dart';
 import 'clear_data_screen.dart';
+import 'login_screen.dart';
 import 'patients_screen.dart';
 
-/// First page after sign-in: a hub with Start Therapy, Patient Management,
-/// Analytics & Reports, Device Setup and Settings.
-class HomeScreen extends StatelessWidget {
+enum _Section { home, patients, analytics }
+
+/// The main screen after sign-in. A side menu (Home, Patients, Analytics,
+/// Device, Settings) stays on the left and the content changes in place, so
+/// Patient Management and Analytics never open as separate screens.
+class HomeScreen extends StatefulWidget {
   final String therapistName;
   final String selectedSystem;
 
@@ -21,30 +25,242 @@ class HomeScreen extends StatelessWidget {
     this.selectedSystem = 'Therabot',
   });
 
-  void _open(BuildContext context, PatientsView view, {String? patientId}) {
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  _Section _section = _Section.home;
+
+  /// The patient shown in Patients and Analytics, kept when switching.
+  String? _patientId;
+
+  /// Changes each time a section is opened, so its data is read again.
+  int _visit = 0;
+
+  void _go(_Section s, {String? patientId}) {
+    setState(() {
+      _section = s;
+      if (patientId != null) _patientId = patientId;
+      _visit++;
+    });
+  }
+
+  void _openDevice() {
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => PatientsScreen(
-        therapistName: therapistName,
-        selectedSystem: selectedSystem,
-        view: view,
-        initialPatientId: patientId,
-      ),
+      builder: (_) =>
+          BluetoothScreen(therapistName: widget.therapistName, selectedSystem: widget.selectedSystem),
     ));
   }
 
-  void _settings(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => TherabotSettingsDialog(
-        therapistName: therapistName,
-        system: selectedSystem,
-        onClearData: () {
-          Navigator.pop(ctx);
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ClearDataScreen()));
-        },
+  void _openSettings() => showTherabotSettings(context, widget.therapistName, widget.selectedSystem);
+
+  void _signOut() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget content = switch (_section) {
+      _Section.home => _HomeContent(
+          therapistName: widget.therapistName,
+          selectedSystem: widget.selectedSystem,
+          onOpen: (view, {patientId}) => _go(
+            view == PatientsView.analytics ? _Section.analytics : _Section.patients,
+            patientId: patientId,
+          ),
+          onDevice: _openDevice,
+          onSettings: _openSettings,
+        ),
+      _Section.patients || _Section.analytics => PatientsScreen(
+          key: ValueKey('$_section-$_visit'),
+          therapistName: widget.therapistName,
+          selectedSystem: widget.selectedSystem,
+          view: _section == _Section.analytics ? PatientsView.analytics : PatientsView.management,
+          initialPatientId: _patientId,
+          embedded: true,
+          onPatientChanged: (id) => _patientId = id,
+          onOpenAnalytics: (id) => _go(_Section.analytics, patientId: id),
+        ),
+    };
+    return PopScope(
+      // The Android back button returns to Home first.
+      canPop: _section == _Section.home,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _go(_Section.home);
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SideMenu(
+              section: _section,
+              onSelect: (s) => _go(s),
+              onDevice: _openDevice,
+              onSettings: _openSettings,
+              onSignOut: _signOut,
+            ),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: KeyedSubtree(key: ValueKey(_section), child: content),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// Opens the settings dialog; Clear data opens its own page.
+void showTherabotSettings(BuildContext context, String therapistName, String system) {
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => TherabotSettingsDialog(
+      therapistName: therapistName,
+      system: system,
+      onClearData: () {
+        Navigator.pop(ctx);
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ClearDataScreen()));
+      },
+    ),
+  );
+}
+
+/// Slim side menu that stays on screen while the content changes.
+class _SideMenu extends StatelessWidget {
+  final _Section section;
+  final ValueChanged<_Section> onSelect;
+  final VoidCallback onDevice;
+  final VoidCallback onSettings;
+  final VoidCallback onSignOut;
+
+  const _SideMenu({
+    required this.section,
+    required this.onSelect,
+    required this.onDevice,
+    required this.onSettings,
+    required this.onSignOut,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 92,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(right: BorderSide(color: Color(0xFFE6EDF5))),
+      ),
+      child: SafeArea(
+        right: false,
+        child: LayoutBuilder(builder: (context, c) {
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: c.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 18),
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 22),
+                      width: 48,
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF3B9BF5), Color(0xFF14B8A6)],
+                        ),
+                      ),
+                      child: const Text('T',
+                          style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                    ),
+                    const SizedBox(height: 22),
+                    _item(
+                        Icons.home_rounded, 'Home', section == _Section.home, () => onSelect(_Section.home)),
+                    _item(Icons.groups_rounded, 'Patients', section == _Section.patients,
+                        () => onSelect(_Section.patients)),
+                    _item(Icons.insights_rounded, 'Analytics', section == _Section.analytics,
+                        () => onSelect(_Section.analytics)),
+                    _item(Icons.bluetooth_searching_rounded, 'Device', false, onDevice),
+                    _item(Icons.settings_outlined, 'Settings', false, onSettings),
+                    const Spacer(),
+                    _item(Icons.logout_rounded, 'Sign out', false, onSignOut),
+                    const SizedBox(height: 12),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _item(IconData icon, String label, bool active, VoidCallback onTap) {
+    final color = active ? AppColors.primary : AppColors.muted;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Material(
+        color: active ? AppColors.primarySoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: color, size: 26),
+                const SizedBox(height: 4),
+                Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        color: color)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+typedef _OpenPatients = void Function(PatientsView view, {String? patientId});
+
+/// Home content: greeting, Start Therapy, shortcuts and recent patients.
+class _HomeContent extends StatelessWidget {
+  final String therapistName;
+  final String selectedSystem;
+  final _OpenPatients onOpen;
+  final VoidCallback onDevice;
+  final VoidCallback onSettings;
+
+  const _HomeContent({
+    required this.therapistName,
+    required this.selectedSystem,
+    required this.onOpen,
+    required this.onDevice,
+    required this.onSettings,
+  });
+
+  void _open(BuildContext context, PatientsView view, {String? patientId}) =>
+      onOpen(view, patientId: patientId);
+
+  void _settings(BuildContext context) => onSettings();
 
   @override
   Widget build(BuildContext context) {
@@ -178,9 +394,7 @@ class HomeScreen extends StatelessWidget {
         title: 'Device Setup',
         subtitle: 'Connect and check the Therabot',
         color: AppColors.mint,
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => BluetoothScreen(therapistName: therapistName, selectedSystem: selectedSystem),
-        )),
+        onTap: onDevice,
       ),
       _BigCard(
         icon: Icons.settings_outlined,

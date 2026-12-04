@@ -26,12 +26,26 @@ class PatientsScreen extends StatefulWidget {
   final PatientsView view;
   final String? initialPatientId;
 
+  /// True when shown inside the main screen next to its side menu: no back
+  /// button or logo in the header.
+  final bool embedded;
+
+  /// Called when the selected patient changes, so the main screen can keep
+  /// the same patient when switching between Patients and Analytics.
+  final ValueChanged<String?>? onPatientChanged;
+
+  /// Opens Analytics for a patient in place instead of a new screen.
+  final ValueChanged<String>? onOpenAnalytics;
+
   const PatientsScreen({
     super.key,
     this.therapistName = 'Therapist',
     this.selectedSystem = 'Therabot',
     this.view = PatientsView.management,
     this.initialPatientId,
+    this.embedded = false,
+    this.onPatientChanged,
+    this.onOpenAnalytics,
   });
 
   @override
@@ -214,6 +228,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
       _notes.text = p.notes;
       _showProfileOnNarrow = true;
     });
+    widget.onPatientChanged?.call(p.id);
   }
 
   Future<void> _toggleFavourite(Patient p) async {
@@ -262,6 +277,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
       _selectedId = null;
       _showProfileOnNarrow = false;
     });
+    widget.onPatientChanged?.call(null);
     _loadActivity();
     _snack('${p.name} deleted');
   }
@@ -421,14 +437,14 @@ class _PatientsScreenState extends State<PatientsScreen> {
       padding: EdgeInsets.fromLTRB(wide ? 24 : 14, 14, wide ? 24 : 14, 14),
       child: Row(
         children: [
-          if (Navigator.of(context).canPop()) ...[
+          if (!widget.embedded && Navigator.of(context).canPop()) ...[
             _roundIcon(Icons.arrow_back_rounded, 'Back', () => Navigator.of(context).maybePop()),
             const SizedBox(width: 14),
           ],
-          const TherabotBrand(logoHeight: 24),
-          if (wide) ...[
-            const SizedBox(width: 22),
-            Flexible(
+          if (!widget.embedded) const TherabotBrand(logoHeight: 24),
+          if (wide || widget.embedded) ...[
+            if (!widget.embedded) const SizedBox(width: 22),
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -437,12 +453,14 @@ class _PatientsScreenState extends State<PatientsScreen> {
                           const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
                   Text(
                       '${widget.therapistName}  ·  ${DateFormat('EEEE, d MMMM').format(DateTime.now())}  ·  $count patient${count == 1 ? '' : 's'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
                 ],
               ),
             ),
           ],
-          const Spacer(),
+          if (!(wide || widget.embedded)) const Spacer(),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
@@ -460,8 +478,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          _roundIcon(Icons.settings_outlined, 'Settings', _openSettings),
+          if (!widget.embedded) ...[
+            const SizedBox(width: 10),
+            _roundIcon(Icons.settings_outlined, 'Settings', _openSettings),
+          ],
         ],
       ),
     );
@@ -507,6 +527,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
             padding: const EdgeInsets.fromLTRB(20, 18, 16, 0),
             child: Row(
               children: [
+                Expanded(
+                  child: Row(children: [
                 const Flexible(
                   child: Text('Patients',
                       maxLines: 1,
@@ -519,7 +541,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 ),
                 const SizedBox(width: 8),
                 _countBadge(all.length),
-                const Spacer(),
+                  ]),
+                ),
                 if (!_analytics)
                   FilledButton.icon(
                     onPressed: () => _openEditor(),
@@ -809,6 +832,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
   }
 
   void _openAnalytics(Patient p) {
+    if (widget.onOpenAnalytics != null) {
+      widget.onOpenAnalytics!(p.id);
+      return;
+    }
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => PatientsScreen(
         therapistName: widget.therapistName,
