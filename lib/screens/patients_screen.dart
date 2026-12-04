@@ -22,11 +22,15 @@ import 'clear_data_screen.dart';
 class PatientsScreen extends StatefulWidget {
   final String therapistName;
   final String selectedSystem;
+  final PatientsView view;
+  final String? initialPatientId;
 
   const PatientsScreen({
     super.key,
     this.therapistName = 'Therapist',
     this.selectedSystem = 'Therabot',
+    this.view = PatientsView.management,
+    this.initialPatientId,
   });
 
   @override
@@ -35,7 +39,11 @@ class PatientsScreen extends StatefulWidget {
 
 enum _ListTab { recent, all, favourites }
 
-enum _ProfileTab { overview, history, assessments, notes }
+/// Patient Management (list, add, edit, notes, start session) or
+/// Analytics & Reports (progress, assessments, history, export).
+enum PatientsView { management, analytics }
+
+enum _ProfileTab { overview, history, assessments }
 
 class _PatientsScreenState extends State<PatientsScreen> {
   static final DateFormat _day = DateFormat('d MMM yyyy');
@@ -58,6 +66,13 @@ class _PatientsScreenState extends State<PatientsScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedId = widget.initialPatientId;
+    if (_selectedId != null) {
+      for (final p in PatientStore.instance.patients.value) {
+        if (p.id == _selectedId) _notes.text = p.notes;
+      }
+      _showProfileOnNarrow = true;
+    }
     _loadActivity();
   }
 
@@ -89,11 +104,11 @@ class _PatientsScreenState extends State<PatientsScreen> {
   // Data helpers
   // ---------------------------------------------------------------------
 
-  List<SavedMotion> _motionsFor(Patient p) => _motions.where((m) => m.patientId == p.id).toList()
-    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  List<SavedMotion> _motionsFor(Patient p) =>
+      _motions.where((m) => m.patientId == p.id).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-  List<StrengthTestResult> _resultsFor(Patient p) => _results.where((r) => r.patientId == p.id).toList()
-    ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+  List<StrengthTestResult> _resultsFor(Patient p) =>
+      _results.where((r) => r.patientId == p.id).toList()..sort((a, b) => b.startedAt.compareTo(a.startedAt));
 
   DateTime? _lastActivity(Patient p) {
     DateTime? last = p.lastSessionAt;
@@ -269,7 +284,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
       ..writeln('Strength tests')
       ..writeln('Date,Type,Duration (s),Peak (kg),Mean (kg),Completed');
     for (final r in results) {
-      final mean = r.channels.isEmpty ? 0 : r.channels.map((c) => c.meanKg).reduce((a, c) => a + c) / r.channels.length;
+      final mean = r.channels.isEmpty
+          ? 0
+          : r.channels.map((c) => c.meanKg).reduce((a, c) => a + c) / r.channels.length;
       b.writeln('${_dateTime.format(r.startedAt)},${r.type.label},${r.duration.inSeconds},'
           '${r.peakKg.toStringAsFixed(2)},${mean.toStringAsFixed(2)},${r.completed ? 'yes' : 'no'}');
     }
@@ -288,7 +305,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
     try {
       final dir = await getTemporaryDirectory();
       final safe = p.name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
-      final file = File('${dir.path}/Therabot_report_${safe}_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv');
+      final file =
+          File('${dir.path}/Therabot_report_${safe}_${DateFormat('yyyyMMdd').format(DateTime.now())}.csv');
       await file.writeAsString(b.toString());
       await SharePlus.instance.share(ShareParams(
         files: [XFile(file.path)],
@@ -305,7 +323,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
   void _openSettings() {
     showDialog<void>(
       context: context,
-      builder: (ctx) => _SettingsDialog(
+      builder: (ctx) => TherabotSettingsDialog(
         therapistName: widget.therapistName,
         system: widget.selectedSystem,
         onClearData: () {
@@ -345,7 +363,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
                               children: [
                                 SizedBox(width: 400, child: _listPane(all)),
                                 const SizedBox(width: 20),
-                                Expanded(child: selected == null ? _emptyProfile(all.isEmpty) : _profile(selected)),
+                                Expanded(
+                                    child:
+                                        selected == null ? _emptyProfile(all.isEmpty) : _profile(selected)),
                               ],
                             )
                           : (selected != null && _showProfileOnNarrow)
@@ -363,21 +383,24 @@ class _PatientsScreenState extends State<PatientsScreen> {
   }
 
   Widget _header(int count, bool wide) {
-    final h = DateTime.now().hour;
-    final hello = h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
     return Padding(
       padding: EdgeInsets.fromLTRB(wide ? 24 : 14, 14, wide ? 24 : 14, 14),
       child: Row(
         children: [
+          if (Navigator.of(context).canPop()) ...[
+            _roundIcon(Icons.arrow_back_rounded, 'Back', () => Navigator.of(context).maybePop()),
+            const SizedBox(width: 14),
+          ],
           const TherabotBrand(logoHeight: 24),
           if (wide) ...[
             const SizedBox(width: 22),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('$hello, ${widget.therapistName}',
+                Text(_analytics ? 'Analytics & Reports' : 'Patient Management',
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
-                Text('${DateFormat('EEEE, d MMMM').format(DateTime.now())}  ·  $count patients',
+                Text(
+                    '${widget.therapistName}  ·  ${DateFormat('EEEE, d MMMM').format(DateTime.now())}  ·  $count patients',
                     style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
               ],
             ),
@@ -395,7 +418,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 const Icon(Icons.precision_manufacturing_outlined, size: 16, color: AppColors.primary),
                 const SizedBox(width: 6),
                 Text(widget.selectedSystem,
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary)),
+                    style: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary)),
               ],
             ),
           ),
@@ -447,21 +471,27 @@ class _PatientsScreenState extends State<PatientsScreen> {
             child: Row(
               children: [
                 const Text('Patients',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.3)),
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink,
+                        letterSpacing: -0.3)),
                 const SizedBox(width: 8),
                 _countBadge(all.length),
                 const Spacer(),
-                FilledButton.icon(
-                  onPressed: () => _openEditor(),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Add Patient'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
-                    textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, fontSize: 13.5),
+                if (!_analytics)
+                  FilledButton.icon(
+                    onPressed: () => _openEditor(),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add Patient'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+                      textStyle:
+                          const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, fontSize: 13.5),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -527,16 +557,26 @@ class _PatientsScreenState extends State<PatientsScreen> {
 
   Widget _countBadge(int n) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(AppRadii.pill)),
-        child: Text('$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary)),
+        decoration:
+            BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(AppRadii.pill)),
+        child: Text('$n',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primary)),
       );
 
   Widget _listEmpty(bool noPatients) {
     final (icon, title, sub) = noPatients
         ? (Icons.person_add_alt_1_rounded, 'No patients yet', 'Add your first patient to get started.')
         : switch (_listTab) {
-            _ListTab.recent => (Icons.history_rounded, 'No recent sessions', 'Patients you treat will appear here.'),
-            _ListTab.favourites => (Icons.star_outline_rounded, 'No favourites', 'Tap the star on a patient to pin them here.'),
+            _ListTab.recent => (
+                Icons.history_rounded,
+                'No recent sessions',
+                'Patients you treat will appear here.'
+              ),
+            _ListTab.favourites => (
+                Icons.star_outline_rounded,
+                'No favourites',
+                'Tap the star on a patient to pin them here.'
+              ),
             _ListTab.all => (Icons.search_off_rounded, 'No matches', 'Try a different name or ID.'),
           };
     return Center(
@@ -548,13 +588,16 @@ class _PatientsScreenState extends State<PatientsScreen> {
             Container(
               width: 60,
               height: 60,
-              decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(AppRadii.lg)),
+              decoration: BoxDecoration(
+                  color: AppColors.primarySoft, borderRadius: BorderRadius.circular(AppRadii.lg)),
               child: Icon(icon, color: AppColors.primary, size: 28),
             ),
             const SizedBox(height: 12),
-            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink)),
+            Text(title,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink)),
             const SizedBox(height: 4),
-            Text(sub, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+            Text(sub,
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
             if (noPatients) ...[
               const SizedBox(height: 14),
               OutlinedButton.icon(
@@ -593,7 +636,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
                     Text(p.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                        style: const TextStyle(
+                            fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
                     const SizedBox(height: 2),
                     Text(sub,
                         maxLines: 1,
@@ -607,7 +651,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
                 children: [
                   const Text('Last session', style: TextStyle(fontSize: 10.5, color: AppColors.faint)),
                   Text(last == null ? 'None yet' : _short.format(last),
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
                 ],
               ),
               IconButton(
@@ -641,7 +686,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
           children: [
             Image.asset('assets/therabot-product.png', height: 190),
             const SizedBox(height: 10),
-            Text(noPatients ? 'Welcome to Therabot' : 'Select a patient',
+            Text(
+                noPatients
+                    ? 'Welcome to Therabot'
+                    : (_analytics ? 'Select a patient to see analytics' : 'Select a patient'),
                 style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
             const SizedBox(height: 6),
             Text(
@@ -656,9 +704,24 @@ class _PatientsScreenState extends State<PatientsScreen> {
     );
   }
 
+  bool get _analytics => widget.view == PatientsView.analytics;
+
   Widget _profile(Patient p, {VoidCallback? onBack}) {
     final motions = _motionsFor(p);
     final results = _resultsFor(p);
+    if (!_analytics) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _profileHeader(p, onBack: onBack),
+          const SizedBox(height: 14),
+          Expanded(
+              child: _loadingData
+                  ? const Center(child: CircularProgressIndicator())
+                  : _manage(p, motions, results)),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -667,14 +730,13 @@ class _PatientsScreenState extends State<PatientsScreen> {
         Row(
           children: [
             SizedBox(
-              width: 520,
+              width: 420,
               child: _Segmented<_ProfileTab>(
                 value: _profileTab,
                 items: const {
                   _ProfileTab.overview: 'Overview',
+                  _ProfileTab.assessments: 'Progress',
                   _ProfileTab.history: 'History',
-                  _ProfileTab.assessments: 'Assessments',
-                  _ProfileTab.notes: 'Notes',
                 },
                 onChanged: (t) => setState(() => _profileTab = t),
               ),
@@ -689,10 +751,143 @@ class _PatientsScreenState extends State<PatientsScreen> {
                   _ProfileTab.overview => _overview(p, motions, results),
                   _ProfileTab.history => _history(motions, results),
                   _ProfileTab.assessments => _assessments(results),
-                  _ProfileTab.notes => _notesTab(p),
                 },
         ),
       ],
+    );
+  }
+
+  void _openAnalytics(Patient p) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PatientsScreen(
+        therapistName: widget.therapistName,
+        selectedSystem: widget.selectedSystem,
+        view: PatientsView.analytics,
+        initialPatientId: p.id,
+      ),
+    ));
+  }
+
+  /// Patient Management detail: profile, notes and a short activity summary.
+  Widget _manage(Patient p, List<SavedMotion> motions, List<StrengthTestResult> results) {
+    final last = _lastActivity(p);
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 5,
+                child: _Panel(
+                  title: 'Clinical profile',
+                  action: TextButton(onPressed: () => _openEditor(existing: p), child: const Text('Edit')),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Primary goals',
+                          style:
+                              TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      Text(p.goals.isEmpty ? 'No goals set yet. Tap Edit to add them.' : p.goals,
+                          style: TextStyle(
+                              fontSize: 14,
+                              height: 1.45,
+                              color: p.goals.isEmpty ? AppColors.faint : AppColors.ink)),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(child: _kv('Affected side', p.affectedSide)),
+                          Expanded(child: _kv('Phase', p.phase)),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                              child:
+                                  _kv('Patient since', p.createdAt == null ? '' : _day.format(p.createdAt!))),
+                          Expanded(child: _kv('Last session', last == null ? '' : _day.format(last))),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(flex: 6, child: _notesPanel(p)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        InkWell(
+          onTap: () => _openAnalytics(p),
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.lg),
+              gradient: const LinearGradient(colors: [Color(0xFF1E6FD9), Color(0xFF3B9BF5)]),
+              boxShadow: AppShadows.raised,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.18),
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                  child: const Icon(Icons.insights_rounded, color: Colors.white, size: 28),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Analytics & Reports',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white)),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${results.length} strength tests  ·  ${motions.length} motions recorded  ·  progress charts and export',
+                        style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.85)),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.arrow_forward_rounded, color: Colors.white),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _notesPanel(Patient p) {
+    return _Panel(
+      title: 'Therapist notes',
+      action: TextButton(onPressed: () => _saveNotes(p), child: const Text('Save')),
+      child: TextField(
+        controller: _notes,
+        minLines: 7,
+        maxLines: 10,
+        decoration: InputDecoration(
+          hintText: 'Observations, pain levels, plan for next session...',
+          filled: true,
+          fillColor: AppColors.surfaceMuted,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            borderSide: const BorderSide(color: AppColors.border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            borderSide: const BorderSide(color: AppColors.border),
+          ),
+        ),
+      ),
     );
   }
 
@@ -729,7 +924,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.5)),
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink,
+                              letterSpacing: -0.5)),
                     ),
                     const SizedBox(width: 6),
                     IconButton(
@@ -749,7 +947,8 @@ class _PatientsScreenState extends State<PatientsScreen> {
                         if (p.condition.isNotEmpty) p.condition,
                         if (p.affectedSide.isNotEmpty) '${p.affectedSide} side',
                       ].join('  ·  '),
-                      style: const TextStyle(fontSize: 14, color: AppColors.inkSoft, fontWeight: FontWeight.w500),
+                      style: const TextStyle(
+                          fontSize: 14, color: AppColors.inkSoft, fontWeight: FontWeight.w500),
                     ),
                   ),
                 Wrap(
@@ -767,19 +966,27 @@ class _PatientsScreenState extends State<PatientsScreen> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: () => _openEditor(existing: p),
-                    icon: const Icon(Icons.edit_outlined, size: 17),
-                    label: const Text('Edit'),
-                    style: _outlined,
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => _exportReport(p),
-                    icon: const Icon(Icons.ios_share_rounded, size: 17),
-                    label: const Text('Export'),
-                    style: _outlined,
-                  ),
+                  if (!_analytics) ...[
+                    OutlinedButton.icon(
+                      onPressed: () => _openEditor(existing: p),
+                      icon: const Icon(Icons.edit_outlined, size: 17),
+                      label: const Text('Edit'),
+                      style: _outlined,
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => _openAnalytics(p),
+                      icon: const Icon(Icons.insights_rounded, size: 17),
+                      label: const Text('Analytics'),
+                      style: _outlined,
+                    ),
+                  ] else
+                    OutlinedButton.icon(
+                      onPressed: () => _exportReport(p),
+                      icon: const Icon(Icons.ios_share_rounded, size: 17),
+                      label: const Text('Export report'),
+                      style: _outlined,
+                    ),
                   PopupMenuButton<String>(
                     tooltip: 'More',
                     icon: const Icon(Icons.more_vert_rounded, color: AppColors.muted),
@@ -871,34 +1078,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                flex: 5,
-                child: _Panel(
-                  title: 'Clinical profile',
-                  action: TextButton(onPressed: () => _openEditor(existing: p), child: const Text('Edit')),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Primary goals',
-                          style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 4),
-                      Text(p.goals.isEmpty ? 'No goals set yet. Tap Edit to add them.' : p.goals,
-                          style: TextStyle(
-                              fontSize: 14,
-                              height: 1.45,
-                              color: p.goals.isEmpty ? AppColors.faint : AppColors.ink)),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(child: _kv('Affected side', p.affectedSide)),
-                          Expanded(child: _kv('Phase', p.phase)),
-                          Expanded(child: _kv('Patient since', p.createdAt == null ? '' : _day.format(p.createdAt!))),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              Expanded(flex: 5, child: _latestTest(results)),
               const SizedBox(width: 14),
               Expanded(
                 flex: 6,
@@ -908,7 +1088,7 @@ class _PatientsScreenState extends State<PatientsScreen> {
                     onPressed: () => setState(() => _profileTab = _ProfileTab.assessments),
                     child: const Text('View progress'),
                   ),
-                  child: SizedBox(height: 170, child: _ProgressChart(results: results.reversed.toList())),
+                  child: SizedBox(height: 210, child: _ProgressChart(results: results.reversed.toList())),
                 ),
               ),
             ],
@@ -924,6 +1104,87 @@ class _PatientsScreenState extends State<PatientsScreen> {
           child: _activityList(motions, results, limit: 3),
         ),
       ],
+    );
+  }
+
+  Widget _latestTest(List<StrengthTestResult> results) {
+    if (results.isEmpty) {
+      return const _Panel(
+        title: 'Latest strength test',
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Text('No strength tests yet.', style: TextStyle(color: AppColors.muted)),
+        ),
+      );
+    }
+    final r = results.first;
+    final maxV =
+        r.channels.isEmpty ? 1.0 : r.channels.map((c) => c.peakKg).reduce(math.max).clamp(1, 1e9).toDouble();
+    final prev = results.length > 1 ? results[1].peakKg : null;
+    final change = prev == null || prev == 0 ? null : (r.peakKg - prev) / prev * 100;
+    return _Panel(
+      title: 'Latest strength test',
+      action: _Tag(text: r.type.label, color: _typeColor(r.type)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(r.peakKg.toStringAsFixed(1),
+                  style: const TextStyle(
+                      fontSize: 34, fontWeight: FontWeight.w800, color: AppColors.ink, height: 1)),
+              const Padding(
+                padding: EdgeInsets.only(left: 4, bottom: 3),
+                child: Text('kg peak', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+              ),
+              const Spacer(),
+              if (change != null)
+                _Tag(
+                  text: '${change >= 0 ? '▲' : '▼'} ${change.abs().toStringAsFixed(0)}% vs last',
+                  color: change >= 0 ? AppColors.success : AppColors.danger,
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text('${_dateTime.format(r.startedAt)}  ·  ${_dur(r.duration)}',
+              style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+          const SizedBox(height: 16),
+          for (final c in r.channels) ...[
+            Row(
+              children: [
+                SizedBox(
+                    width: 28,
+                    child: Text(c.label,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, color: AppColors.inkSoft, fontSize: 13))),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                    child: Stack(
+                      children: [
+                        Container(height: 10, color: AppColors.primarySoft),
+                        FractionallySizedBox(
+                          widthFactor: (c.peakKg / maxV).clamp(0.0, 1.0),
+                          child: Container(height: 10, color: _typeColor(r.type)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 70,
+                  child: Text('${c.peakKg.toStringAsFixed(1)} kg',
+                      textAlign: TextAlign.right,
+                      style:
+                          const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+      ),
     );
   }
 
@@ -954,7 +1215,13 @@ class _PatientsScreenState extends State<PatientsScreen> {
   Widget _activityList(List<SavedMotion> motions, List<StrengthTestResult> results, {int? limit}) {
     final items = <(DateTime, IconData, Color, String, String)>[
       for (final m in motions)
-        (m.createdAt, Icons.gesture_rounded, AppColors.primary, 'Recorded motion · ${m.name}', '${m.sampleCount} samples'),
+        (
+          m.createdAt,
+          Icons.gesture_rounded,
+          AppColors.primary,
+          'Recorded motion · ${m.name}',
+          '${m.sampleCount} samples'
+        ),
       for (final r in results)
         (
           r.startedAt,
@@ -997,12 +1264,14 @@ class _PatientsScreenState extends State<PatientsScreen> {
                       Text(shown[i].$4,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                          style: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.ink)),
                       Text(shown[i].$5, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
                     ],
                   ),
                 ),
-                Text(_dateTime.format(shown[i].$1), style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                Text(_dateTime.format(shown[i].$1),
+                    style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
               ],
             ),
           ),
@@ -1075,7 +1344,9 @@ class _PatientsScreenState extends State<PatientsScreen> {
                             Expanded(
                               flex: 4,
                               child: Text(
-                                r.channels.map((c) => '${c.label} ${c.peakKg.toStringAsFixed(1)}').join('  ·  '),
+                                r.channels
+                                    .map((c) => '${c.label} ${c.peakKg.toStringAsFixed(1)}')
+                                    .join('  ·  '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: _td.copyWith(color: AppColors.muted),
@@ -1104,44 +1375,6 @@ class _PatientsScreenState extends State<PatientsScreen> {
   static const TextStyle _td = TextStyle(fontSize: 13.5, color: AppColors.ink);
 
   // ----- Notes -----
-
-  Widget _notesTab(Patient p) {
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        _Panel(
-          title: 'Therapist notes',
-          action: FilledButton(
-            onPressed: () => _saveNotes(p),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.sm)),
-              textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600),
-            ),
-            child: const Text('Save notes'),
-          ),
-          child: TextField(
-            controller: _notes,
-            minLines: 10,
-            maxLines: 18,
-            decoration: InputDecoration(
-              hintText: 'Observations, progress, pain levels, plan for next session...',
-              filled: true,
-              fillColor: AppColors.surfaceMuted,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadii.md),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppRadii.md),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 // =========================================================================
@@ -1161,8 +1394,8 @@ class _Avatar extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(shape: BoxShape.circle, color: color.withOpacity(0.13)),
-      child: Text(initials,
-          style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: size * 0.34)),
+      child:
+          Text(initials, style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: size * 0.34)),
     );
   }
 }
@@ -1186,7 +1419,8 @@ class _InfoChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: AppColors.muted),
           const SizedBox(width: 5),
-          Text(text, style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft, fontWeight: FontWeight.w500)),
+          Text(text,
+              style: const TextStyle(fontSize: 12.5, color: AppColors.inkSoft, fontWeight: FontWeight.w500)),
         ],
       ),
     );
@@ -1260,7 +1494,8 @@ class _StatTile extends StatelessWidget {
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(AppRadii.md)),
+            decoration: BoxDecoration(
+                color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(AppRadii.md)),
             child: Icon(icon, color: color, size: 22),
           ),
           const SizedBox(width: 12),
@@ -1304,7 +1539,9 @@ class _Panel extends StatelessWidget {
             height: 40,
             child: Row(
               children: [
-                Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                Text(title,
+                    style:
+                        const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
                 const Spacer(),
                 if (action != null) action!,
               ],
@@ -1324,7 +1561,8 @@ class _Th extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(text.toUpperCase(),
-      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.faint, letterSpacing: 0.8));
+      style: const TextStyle(
+          fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.faint, letterSpacing: 0.8));
 }
 
 class _Tag extends StatelessWidget {
@@ -1336,7 +1574,8 @@ class _Tag extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(AppRadii.pill)),
+      decoration:
+          BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(AppRadii.pill)),
       child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
     );
   }
@@ -1396,8 +1635,8 @@ class _ChartPainter extends CustomPainter {
       canvas.drawLine(Offset(left, y), Offset(left + w, y), grid);
       _text(canvas, (maxV * (3 - i) / 3).toStringAsFixed(0), Offset(0, y - 7), 30, TextAlign.right);
     }
-    Offset pt(int i) =>
-        Offset(left + (values.length == 1 ? w / 2 : w * i / (values.length - 1)), top + h * (1 - values[i] / maxV));
+    Offset pt(int i) => Offset(
+        left + (values.length == 1 ? w / 2 : w * i / (values.length - 1)), top + h * (1 - values[i] / maxV));
     final line = Path()..moveTo(pt(0).dx, pt(0).dy);
     for (var i = 1; i < values.length; i++) {
       final a = pt(i - 1), b = pt(i);
@@ -1444,7 +1683,8 @@ class _ChartPainter extends CustomPainter {
 
   void _text(Canvas c, String s, Offset at, double width, TextAlign align) {
     final tp = TextPainter(
-      text: TextSpan(text: s, style: const TextStyle(fontSize: 10.5, color: AppColors.muted, fontFamily: 'Inter')),
+      text: TextSpan(
+          text: s, style: const TextStyle(fontSize: 10.5, color: AppColors.muted, fontFamily: 'Inter')),
       textAlign: align,
       textDirection: TextDirection.ltr,
     )..layout(minWidth: width, maxWidth: width);
@@ -1527,7 +1767,8 @@ class _PatientEditorDialogState extends State<_PatientEditorDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.muted, fontWeight: FontWeight.w600)),
+        Text(label,
+            style: const TextStyle(fontSize: 12.5, color: AppColors.muted, fontWeight: FontWeight.w600)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 8,
@@ -1622,9 +1863,12 @@ class _PatientEditorDialogState extends State<_PatientEditorDialog> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: _choice('Affected side', const ['Left', 'Right', 'Both'], _side, (v) => setState(() => _side = v))),
                     Expanded(
-                        child: _choice('Phase', const ['Acute', 'Subacute', 'Chronic'], _phase, (v) => setState(() => _phase = v))),
+                        child: _choice('Affected side', const ['Left', 'Right', 'Both'], _side,
+                            (v) => setState(() => _side = v))),
+                    Expanded(
+                        child: _choice('Phase', const ['Acute', 'Subacute', 'Chronic'], _phase,
+                            (v) => setState(() => _phase = v))),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -1664,22 +1908,25 @@ class _PatientEditorDialogState extends State<_PatientEditorDialog> {
 // Settings
 // =========================================================================
 
-class _SettingsDialog extends StatelessWidget {
+class TherabotSettingsDialog extends StatelessWidget {
   final String therapistName;
   final String system;
   final VoidCallback onClearData;
-  const _SettingsDialog({required this.therapistName, required this.system, required this.onClearData});
+  const TherabotSettingsDialog(
+      {required this.therapistName, required this.system, required this.onClearData});
 
   @override
   Widget build(BuildContext context) {
-    Widget row(IconData icon, String title, String sub, {Color color = AppColors.primary, VoidCallback? onTap}) {
+    Widget row(IconData icon, String title, String sub,
+        {Color color = AppColors.primary, VoidCallback? onTap}) {
       return ListTile(
         onTap: onTap,
         contentPadding: EdgeInsets.zero,
         leading: Container(
           width: 40,
           height: 40,
-          decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(AppRadii.sm)),
+          decoration:
+              BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(AppRadii.sm)),
           child: Icon(icon, color: color, size: 20),
         ),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
@@ -1699,7 +1946,8 @@ class _SettingsDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Settings', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+              const Text('Settings',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
               const SizedBox(height: 12),
               row(Icons.person_outline_rounded, therapistName, 'Signed-in therapist'),
               row(Icons.precision_manufacturing_outlined, system, 'Selected Therabot system'),

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/therapist_storage.dart';
 import 'register_screen.dart';
-import 'patients_screen.dart';
+import 'home_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
 
@@ -66,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => PatientsScreen(
+          builder: (_) => HomeScreen(
             therapistName: therapist.name,
             selectedSystem: 'Therabot',
           ),
