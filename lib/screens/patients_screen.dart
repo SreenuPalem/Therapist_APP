@@ -1654,14 +1654,13 @@ class _Panel extends StatelessWidget {
             height: 40,
             child: Row(
               children: [
-                Flexible(
+                Expanded(
                   child: Text(title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
                           const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.ink)),
                 ),
-                const Spacer(),
                 if (action != null) action!,
               ],
             ),

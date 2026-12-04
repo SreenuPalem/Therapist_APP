@@ -56,7 +56,7 @@ class HomeScreen extends StatelessWidget {
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: LayoutBuilder(builder: (context, c) {
-          final wide = c.maxWidth >= 900;
+          final wide = c.maxWidth >= 900 * _textGrow(context);
           final pad = wide ? 32.0 : 18.0;
           return ListView(
             padding: EdgeInsets.fromLTRB(pad, 18, pad, 24),
@@ -87,13 +87,18 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  /// Grows the fixed-height wide layout with the device's font size setting,
+  /// so larger system text never overflows the cards.
+  static double _textGrow(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0).toDouble();
+
   Widget _hero(BuildContext context, String hello, bool wide) {
     const bg = Color(0xFFF1F7FE);
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadii.xl),
       child: Container(
         color: bg,
-        height: wide ? 210 : null,
+        height: wide ? 210 * _textGrow(context) : null,
         child: Stack(
           children: [
             if (wide) ...[
@@ -186,14 +191,14 @@ class HomeScreen extends StatelessWidget {
       ),
     ];
     if (!wide) {
-      return Column(children: [
-        SizedBox(height: 250, child: start),
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        start,
         const SizedBox(height: 14),
-        for (final c in small) ...[SizedBox(height: 104, child: c), const SizedBox(height: 14)],
+        for (final c in small) ...[c, const SizedBox(height: 14)],
       ]);
     }
     return SizedBox(
-      height: 290,
+      height: 290 * _textGrow(context),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -336,6 +341,7 @@ class _BigCard extends StatelessWidget {
                   padding: EdgeInsets.all(filled ? 26 : 20),
                   child: filled
                       ? Column(
+                          mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Container(
@@ -347,7 +353,7 @@ class _BigCard extends StatelessWidget {
                               ),
                               child: Icon(icon, color: Colors.white, size: 38),
                             ),
-                            const Spacer(),
+                            const SizedBox(height: 22),
                             Text(title,
                                 style: TextStyle(
                                     fontSize: 26,
