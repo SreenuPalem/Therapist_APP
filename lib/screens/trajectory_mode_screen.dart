@@ -3645,7 +3645,8 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
               motionCount: _session.length,
               totalReps: totalReps,
               totalRestSeconds: totalRest,
-              running: running,
+              // Also show Stop while a single saved trajectory is being tested.
+              running: running || _busy,
               startLabel: _session.isEmpty ? 'Run Current Path' : 'Start Session',
               onStart: _busy || (_session.isEmpty && !(_generatedReady && _analysis.valid))
                   ? null
