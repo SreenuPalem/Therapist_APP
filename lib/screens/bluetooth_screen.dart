@@ -1438,7 +1438,7 @@ class _BluetoothScreenState extends State<BluetoothScreen>
                   side: const BorderSide(color: AppColors.border),
                   shape: const StadiumBorder(),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                  textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 12.5),
                 ),
               ),
             ],
@@ -1505,7 +1505,7 @@ class _BluetoothScreenState extends State<BluetoothScreen>
                 ),
                 TextButton(
                   onPressed: _openDeviceSheet,
-                  style: TextButton.styleFrom(textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  style: TextButton.styleFrom(textStyle: const TextStyle(fontFamily: 'Inter', fontSize: 12.5, fontWeight: FontWeight.w800)),
                   child: const Text('Change\nDevice', textAlign: TextAlign.center),
                 ),
               ],

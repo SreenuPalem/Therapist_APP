@@ -2,11 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../models/motion.dart';
 import '../services/ble_link.dart';
-import '../services/motion_storage.dart';
 import '../services/unity_position_link.dart';
 import 'dashboard_screen.dart';
+import 'trajectory_mode_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
 
@@ -54,8 +53,9 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
 
   bool _restricted = false;
   bool _motionFree = false;
-  List<SavedMotion> _savedMotions = [];
-  SavedMotion? _selectedMotion;
+  // Play in Motion follows a saved trajectory (points already in XYZ cm).
+  List<SavedTrajectory> _savedPaths = [];
+  SavedTrajectory? _selectedPath;
   bool _motionsLoading = true;
 
   StreamSubscription<List<double>>? _positionSub;
@@ -108,32 +108,20 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
   }
 
   Future<void> _loadSavedMotions() async {
-    final motions = await MotionStorage.instance.listAll();
+    final paths = await loadSavedTrajectories();
     if (!mounted) return;
     setState(() {
-      _savedMotions = motions;
-      if (_selectedMotion != null) {
-        for (final m in motions) {
-          if (m.id == _selectedMotion!.id) {
-            _selectedMotion = m;
-            break;
-          }
-        }
+      _savedPaths = paths;
+      if (_selectedPath != null) {
+        final match = paths.where((t) => t.name == _selectedPath!.name);
+        _selectedPath = match.isEmpty ? null : match.first;
       }
       _motionsLoading = false;
     });
   }
 
-  List<MotionSample> _pathForDevice(SavedMotion motion) {
-    final source = motion.samples;
-    if (source.length <= 150) return List<MotionSample>.from(source);
-    final result = <MotionSample>[];
-    for (int i = 0; i < 150; i++) {
-      final idx = ((i * (source.length - 1)) / 149).round();
-      result.add(source[idx]);
-    }
-    return result;
-  }
+  List<TrajectoryPoint> _pathForDevice(SavedTrajectory path) =>
+      trajectoryDevicePoints(path.points);
 
   Future<void> _stopMotionFreeMode() async {
     setState(() => _busy = true);
@@ -156,9 +144,10 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
           content: Text('Enter six thresholds between 0 and 50 kg.')));
       return;
     }
-    final motion = _selectedMotion;
-    if (motion == null || motion.samples.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select a recorded motion with at least 2 points')));
+    final path = _selectedPath;
+    if (path == null || path.points.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Select a saved trajectory with at least 2 points')));
       return;
     }
     final unityIp = _unityIpController.text.trim();
@@ -169,10 +158,10 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     setState(() { _busy = true; _resetPositionStats(); });
     try {
       UnityPositionLink.instance.setUnityDevice(ip: unityIp, port: 5005);
-      await BleLink.instance.startMotionFreeMode(
+      await BleLink.instance.startMotionFreeModeXyz(
         directionalThresholds: thresholds,
         speedFactor: _motionSpeed,
-        samples: _pathForDevice(motion),
+        pointsCm: _pathForDevice(path).map((p) => [p.x, p.y, p.z]).toList(),
       );
       await UnityPositionLink.instance.start();
       if (!mounted) return;
@@ -237,7 +226,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
               const SizedBox(width: 8),
               const Expanded(
                 child: Text('Speed',
-                    style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                    style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
               ),
               if (_sendingSpeed)
                 const Padding(
@@ -253,7 +242,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                 ),
                 child: Text(
                   '${value.toStringAsFixed(motion ? 1 : 2)}x',
-                  style: const TextStyle(color: _primaryColor, fontWeight: FontWeight.w800),
+                  style: const TextStyle(color: _primaryColor, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -670,7 +659,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
               style: TextStyle(
                 fontSize: 13.5,
                 height: 1.15,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: AppColors.ink,
               ),
             ),
@@ -796,848 +785,495 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
   // SECTION TITLE
   // ============================================================
 
-  Widget _sectionTitle(
-    String title,
-    String subtitle,
-  ) {
+  // ============================================================
+  // BUILD — one clean page: setup on the left, live panel on the right
+  // ============================================================
+
+  bool get _locked => _running || _busy || _homing;
+
+  String get _modeName => _motionFree
+      ? 'Play in Motion'
+      : _restricted
+          ? 'Restricted Free Mode'
+          : 'Free Mode';
+
+  Widget _panel({
+    required String title,
+    required IconData icon,
+    String? subtitle,
+    Widget? trailing,
+    required Widget child,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.border),
+        boxShadow: AppShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconBadge(icon: icon, size: 38),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700, fontSize: 15.5, color: AppColors.ink)),
+                    if (subtitle != null)
+                      Text(subtitle,
+                          style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  ],
+                ),
+              ),
+              if (trailing != null) trailing,
+            ],
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _modePanel() {
+    return _panel(
+      title: 'Mode',
+      icon: Icons.tune_rounded,
+      subtitle: 'How the robot responds to the patient',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _modeButton(
+                  title: 'Independent',
+                  subtitle: 'No XYZ boundary',
+                  selected: !_restricted && !_motionFree,
+                  icon: Icons.all_inclusive_rounded,
+                  onTap: _locked
+                      ? null
+                      : () => setState(() {
+                            _restricted = false;
+                            _motionFree = false;
+                          }),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _modeButton(
+                  title: 'Restricted',
+                  subtitle: 'Stay inside XYZ limits',
+                  selected: _restricted,
+                  icon: Icons.crop_free_rounded,
+                  onTap: _locked
+                      ? null
+                      : () => setState(() {
+                            _restricted = true;
+                            _motionFree = false;
+                          }),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _modeButton(
+                  title: 'Play in Motion',
+                  subtitle: 'Follow a saved trajectory',
+                  selected: _motionFree,
+                  icon: Icons.route_rounded,
+                  onTap: _locked
+                      ? null
+                      : () => setState(() {
+                            _motionFree = true;
+                            _restricted = false;
+                          }),
+                ),
+              ),
+            ],
+          ),
+          if (_restricted) ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(child: _limitField(controller: _xLimitController, axis: 'X')),
+                const SizedBox(width: 10),
+                Expanded(child: _limitField(controller: _yLimitController, axis: 'Y')),
+                const SizedBox(width: 10),
+                Expanded(child: _limitField(controller: _zLimitController, axis: 'Z')),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'X and Y can move ± their limit from the start position. Z moves from 0 to +Z.',
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
+          ],
+          if (_motionFree) ...[
+            const SizedBox(height: 16),
+            _trajectoryPicker(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _trajectoryPicker() {
+    if (_motionsLoading) return const LinearProgressIndicator();
+    if (_savedPaths.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.warningSoft,
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        child: const Text(
+          'No saved trajectories yet. Create and save one on the Trajectory page first.',
+          style: TextStyle(color: AppColors.inkSoft),
+        ),
+      );
+    }
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w700,
-            color: AppColors.ink,
+        const Text('SAVED TRAJECTORY',
+            style: TextStyle(
+                fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w700, color: AppColors.muted)),
+        const SizedBox(height: 8),
+        for (final t in _savedPaths)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Material(
+              color: identical(t, _selectedPath) ? AppColors.primarySoft : AppColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadii.md),
+                onTap: _locked ? null : () => setState(() => _selectedPath = t),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    border: Border.all(
+                      color: identical(t, _selectedPath) ? AppColors.primary : AppColors.border,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        identical(t, _selectedPath)
+                            ? Icons.radio_button_checked_rounded
+                            : Icons.radio_button_off_rounded,
+                        color: identical(t, _selectedPath) ? AppColors.primary : AppColors.faint,
+                      ),
+                      const SizedBox(width: 10),
+                      const Icon(Icons.route_rounded, size: 18, color: AppColors.primary),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(t.name,
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+                      ),
+                      Text('${t.points.length} points',
+                          style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          subtitle,
-          style: TextStyle(
-            fontSize: 13,
-            color: Colors.grey.shade600,
+        if (_selectedPath != null)
+          Text(
+            '${_pathForDevice(_selectedPath!).length} path points will be sent. Force is projected onto the path; its ends are hard limits.',
+            style: const TextStyle(fontSize: 12, color: AppColors.muted),
           ),
-        ),
       ],
     );
   }
 
-  // ============================================================
-  // POSITION CARD
-  // ============================================================
-
-  Widget _positionCard(
-    String axis,
-    double value,
-    IconData icon,
-  ) {
-    return Expanded(
-      child: Container(
-        margin: EdgeInsets.only(
-          right: axis == 'Z' ? 0 : 8,
-        ),
-        padding: const EdgeInsets.symmetric(
-          vertical: 18,
-          horizontal: 8,
-        ),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: AppColors.border,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.025),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: _primaryColor.withOpacity(0.10),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icon,
-                size: 20,
-                color: _primaryColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              axis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey.shade600,
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              value.toStringAsFixed(2),
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.ink,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              'cm',
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.grey.shade500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // MAXIMUM VALUE CARD
-  // ============================================================
-
-  Widget _maxValueCard(
-    String axis,
-    double positive,
-    double negative,
-  ) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 14,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
+  Widget _thresholdPanel() {
+    return _panel(
+      title: 'Force thresholds',
+      icon: Icons.compress_rounded,
+      subtitle: 'Forward = negative force, Backward = positive force',
+      child: Column(
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: _primaryColor.withOpacity(0.10),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              axis,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: _primaryColor,
-              ),
-            ),
+          _motorThresholdRow(
+            motor: 'Motor 1 (X)',
+            forwardController: _m1ForwardController,
+            backwardController: _m1BackwardController,
           ),
-
-          const SizedBox(width: 14),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Positive',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '+ ${positive.toStringAsFixed(2)} cm',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: AppColors.ink,
-                  ),
-                ),
-              ],
-            ),
+          const SizedBox(height: 8),
+          _motorThresholdRow(
+            motor: 'Motor 2 (Z)',
+            forwardController: _m2ForwardController,
+            backwardController: _m2BackwardController,
           ),
-
-          Container(
-            width: 1,
-            height: 38,
-            color: AppColors.border,
-          ),
-
-          const SizedBox(width: 16),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Negative',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  negative.toStringAsFixed(2),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: AppColors.ink,
-                  ),
-                ),
-              ],
-            ),
+          const SizedBox(height: 8),
+          _motorThresholdRow(
+            motor: 'Motor 3 (Y)',
+            forwardController: _m3ForwardController,
+            backwardController: _m3BackwardController,
           ),
         ],
       ),
     );
   }
 
-  // ============================================================
-  // BUILD UI
-  // ============================================================
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _backgroundColor,
-
-      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
-        elevation: 0,
-        
-        
-        title: const Text(
-          'Free Mode',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+  Widget _unityPanel() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          shape: const RoundedRectangleBorder(),
+          leading: const Icon(Icons.computer_rounded, color: AppColors.primary),
+          title: const Text('Unity connection',
+              style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, color: AppColors.ink)),
+          subtitle: Text('${_unityIpController.text} • UDP 5005',
+              style: const TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.muted)),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          children: [
+            TextField(
+              controller: _unityIpController,
+              enabled: !_locked,
+              keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Unity computer IP address',
+                isDense: true,
+                suffixIcon: IconButton(
+                  tooltip: 'Reset IP',
+                  onPressed: _locked
+                      ? null
+                      : () => setState(() => _unityIpController.text = '192.168.0.14'),
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
 
-      body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            20,
-            8,
-            20,
-            30,
+  Widget _livePanel() {
+    final color = _running ? AppColors.success : AppColors.primary;
+    Widget axis(String label, double v, Color c) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: BoxDecoration(
+              color: c.withOpacity(0.07),
+              borderRadius: BorderRadius.circular(AppRadii.md),
+            ),
+            child: Column(
+              children: [
+                Text(label, style: TextStyle(fontWeight: FontWeight.w700, color: c)),
+                const SizedBox(height: 4),
+                Text(v.toStringAsFixed(1),
+                    style: const TextStyle(
+                        fontSize: 26, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                const Text('cm', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+              ],
+            ),
+          ),
+        );
+    Widget range(String label, double neg, double pos) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 24,
+                child: Text(label,
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.inkSoft)),
+              ),
+              Expanded(
+                child: Text('${neg.toStringAsFixed(1)} cm',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(color: AppColors.inkSoft, fontWeight: FontWeight.w600)),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(Icons.swap_horiz_rounded, size: 18, color: AppColors.faint),
+              ),
+              Expanded(
+                child: Text('+${pos.toStringAsFixed(1)} cm',
+                    style: const TextStyle(color: AppColors.inkSoft, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            border: Border.all(color: color.withOpacity(0.5), width: 1.4),
+            boxShadow: AppShadows.card,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ====================================================
-              // STATUS CARD
-              // ====================================================
-
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: _running
-                        ? [
-                            const Color(0xFF0E8A5B),
-                            AppColors.success,
-                          ]
-                        : [
-                            AppColors.primaryBright,
-                            AppColors.primary,
-                          ],
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _primaryColor.withOpacity(0.20),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 58,
-                      height: 58,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.18),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        _running
-                            ? Icons.play_circle_fill
-                            : Icons.accessibility_new_rounded,
-                        color: Colors.white,
-                        size: 31,
-                      ),
-                    ),
-
-                    const SizedBox(width: 16),
-
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _running
-                                ? 'Free Mode Active'
-                                : 'Ready for Free Mode',
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-
-                          const SizedBox(height: 5),
-
-                          Text(
-                            _running
-                                ? 'The system is responding to applied force.'
-                                : 'Configure the force threshold and start therapy.',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color:
-                                  Colors.white.withOpacity(0.85),
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 26),
-
-              // ====================================================
-              // FORCE CONFIGURATION
-              // ====================================================
-
-              _sectionTitle(
-                'Free Mode Configuration',
-                'Choose unrestricted movement or set independent XYZ limits',
-              ),
-
-              const SizedBox(height: 12),
-
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: AppColors.border,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _modeButton(
-                            title: 'Independent',
-                            subtitle: 'No XYZ boundary',
-                            selected: !_restricted && !_motionFree,
-                            icon: Icons.all_inclusive_rounded,
-                            onTap: (_running || _busy || _homing)
-                                ? null
-                                : () => setState(() { _restricted = false; _motionFree = false; }),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _modeButton(
-                            title: 'Restricted',
-                            subtitle: 'Set XYZ limits',
-                            selected: _restricted,
-                            icon: Icons.crop_free_rounded,
-                            onTap: (_running || _busy || _homing)
-                                ? null
-                                : () => setState(() { _restricted = true; _motionFree = false; }),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _modeButton(
-                            title: 'Play in Motion',
-                            subtitle: 'Follow recorded path',
-                            selected: _motionFree,
-                            icon: Icons.route_rounded,
-                            onTap: (_running || _busy || _homing) ? null : () => setState(() { _motionFree = true; _restricted = false; }),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    if (_motionFree) ...[
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Recorded Motion', style: TextStyle(fontWeight: FontWeight.w700)),
-                            const SizedBox(height: 8),
-                            if (_motionsLoading)
-                              const LinearProgressIndicator()
-                            else if (_savedMotions.isEmpty)
-                              const Text('No saved motions found. Record and save a motion first.')
-                            else
-                              DropdownButtonFormField<String>(
-                                value: _selectedMotion?.id,
-                                isExpanded: true,
-                                decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'Select a motion'),
-                                items: _savedMotions.map((m) => DropdownMenuItem<String>(value: m.id, child: Text('${m.name} (${m.sampleCount} points)'))).toList(),
-                                onChanged: (_running || _busy || _homing) ? null : (id) {
-                                  if (id == null) return;
-                                  setState(() => _selectedMotion = _savedMotions.firstWhere((m) => m.id == id));
-                                },
-                              ),
-                            if (_selectedMotion != null) ...[
-                              const SizedBox(height: 8),
-                              Text('Device path points: ${_pathForDevice(_selectedMotion!).length} / 150'),
-                              const Text('Force is projected onto the recorded path. Unrelated-axis force is ignored; the path endpoints are hard limits.'),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-
-                    ...[
-                      _sectionTitle('Directional Force Thresholds', 'Set separate forward and backward force limits for each motor'),
-                      const SizedBox(height: 12),
-                      _motorThresholdRow(
-                        motor: 'Motor 1 (X)',
-                        forwardController: _m1ForwardController,
-                        backwardController: _m1BackwardController,
-                      ),
-                      const SizedBox(height: 10),
-                      _motorThresholdRow(
-                        motor: 'Motor 2 (Z)',
-                        forwardController: _m2ForwardController,
-                        backwardController: _m2BackwardController,
-                      ),
-                      const SizedBox(height: 10),
-                      _motorThresholdRow(
-                        motor: 'Motor 3 (Y)',
-                        forwardController: _m3ForwardController,
-                        backwardController: _m3BackwardController,
-                      ),
-                      const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Forward threshold: negative force. Backward threshold: positive force. The motor remains stopped between the two thresholds.',
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade600, height: 1.4),
-                        ),
-                      ),
-                    ],
-
-                    const SizedBox(height: 16),
-                    _speedCard(),
-
-                    const SizedBox(height: 16),
-
-                    TextField(
-                      controller: _unityIpController,
-                      enabled: !_running && !_busy && !_homing,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: 'Unity Computer IP Address',
-                        hintText: 'Example: 192.168.0.14',
-                        prefixIcon: const Icon(
-                          Icons.computer_rounded,
-                          color: _primaryColor,
-                        ),
-                        suffixIcon: IconButton(
-                          tooltip: 'Reset IP',
-                          onPressed: (_running || _busy || _homing)
-                              ? null
-                              : () {
-                                  _unityIpController.text = '192.168.0.14';
-                                },
-                          icon: const Icon(Icons.refresh_rounded),
-                        ),
-                        filled: true,
-                        fillColor: AppColors.surfaceMuted,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
-                            color: AppColors.border,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
-                            color: _primaryColor,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Unity receives XYZ data over UDP port 5005.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                    ),
-
-                    if (_restricted) ...[
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _limitField(
-                              controller: _xLimitController,
-                              axis: 'X',
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _limitField(
-                              controller: _yLimitController,
-                              axis: 'Y',
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _limitField(
-                              controller: _zLimitController,
-                              axis: 'Z',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-
-                    const SizedBox(height: 12),
-
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.info_outline_rounded,
-                          size: 17,
-                          color: Colors.grey.shade600,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _restricted
-                                ? 'X and Y can move ± their limits from the start position. Z can move only from 0 to +Z limit. Force threshold behavior remains unchanged.'
-                                : 'The motor moves only when the applied force exceeds the configured threshold.',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: Colors.grey.shade600,
-                              height: 1.4,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 28),
-
-              // CURRENT POSITION
-              // ====================================================
-
-              _sectionTitle(
-                'Current Position',
-                'Live position of the rehabilitation mechanism',
-              ),
-
-              const SizedBox(height: 12),
-
               Row(
                 children: [
-                  _positionCard(
-                    'X',
-                    _x,
-                    Icons.swap_horiz_rounded,
-                  ),
-                  _positionCard(
-                    'Y',
-                    _y,
-                    Icons.swap_vert_rounded,
-                  ),
-                  _positionCard(
-                    'Z',
-                    _z,
-                    Icons.height_rounded,
+                  StatusPill(label: _running ? 'Running' : 'Ready', color: color),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(_modeName,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.ink)),
                   ),
                 ],
               ),
-
-              const SizedBox(height: 28),
-
-              // ====================================================
-              // MAXIMUM REACHED
-              // ====================================================
-
-              _sectionTitle(
-                'Maximum Reached',
-                'Highest positive and negative positions recorded',
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  axis('X', _x, AppColors.primary),
+                  const SizedBox(width: 8),
+                  axis('Y', _y, AppColors.mint),
+                  const SizedBox(width: 8),
+                  axis('Z', _z, AppColors.warning),
+                ],
               ),
-
-              const SizedBox(height: 12),
-
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: AppColors.border,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    _maxValueCard(
-                      'X',
-                      _maxPositiveX,
-                      _maxNegativeX,
-                    ),
-                    _maxValueCard(
-                      'Y',
-                      _maxPositiveY,
-                      _maxNegativeY,
-                    ),
-                    _maxValueCard(
-                      'Z',
-                      _maxPositiveZ,
-                      _maxNegativeZ,
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 28),
-
-              // ====================================================
-              // START / STOP FREE MODE
-              // ====================================================
-
+              const SizedBox(height: 16),
+              const Text('MAXIMUM REACHED',
+                  style: TextStyle(
+                      fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w700, color: AppColors.muted)),
+              const SizedBox(height: 4),
+              range('X', _maxNegativeX, _maxPositiveX),
+              range('Y', _maxNegativeY, _maxPositiveY),
+              range('Z', _maxNegativeZ, _maxPositiveZ),
+              const SizedBox(height: 16),
+              _speedCard(),
+              const SizedBox(height: 16),
               SizedBox(
                 height: 58,
-                child: ElevatedButton(
+                child: FilledButton.icon(
                   onPressed: _busy || _homing
                       ? null
                       : _running
                           ? (_motionFree ? _stopMotionFreeMode : _stopFreeMode)
                           : (_motionFree ? _startMotionFreeMode : _startFreeMode),
-                  style: ElevatedButton.styleFrom(
-                    elevation: 0,
-                    backgroundColor: _running
-                        ? const Color(0xFFDC2626)
-                        : _primaryColor,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor:
-                        Colors.grey.shade300,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(17),
-                    ),
+                  icon: _busy
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+                      : Icon(_running ? Icons.stop_rounded : Icons.play_arrow_rounded, size: 26),
+                  label: Text(
+                    _busy
+                        ? (_running ? 'Stopping...' : 'Starting...')
+                        : _running
+                            ? 'Stop $_modeName'
+                            : 'Start $_modeName',
                   ),
-                  child: _busy
-                      ? Row(
-                          mainAxisAlignment:
-                              MainAxisAlignment.center,
-                          children: [
-                            const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              _running
-                                  ? 'Stopping...'
-                                  : 'Starting...',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        )
-                      : Row(
-                          mainAxisAlignment:
-                              MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              _running
-                                  ? Icons.stop_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 25,
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              _running
-                                  ? 'STOP FREE MODE'
-                                  : 'START FREE MODE',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.3,
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // ====================================================
-              // UPDATE HOME
-              // ====================================================
-
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: AppColors.border,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _running ? AppColors.danger : AppColors.primary,
+                    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
                   ),
                 ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 46,
-                          height: 46,
-                          decoration: BoxDecoration(
-                            color:
-                                _primaryColor.withOpacity(0.10),
-                            borderRadius:
-                                BorderRadius.circular(13),
-                          ),
-                          child: const Icon(
-                            Icons.home_rounded,
-                            color: _primaryColor,
-                          ),
-                        ),
-
-                        const SizedBox(width: 13),
-
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Update Home',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.ink,
-                                ),
-                              ),
-
-                              const SizedBox(height: 3),
-
-                              Text(
-                                'Move the system to its Home position.',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    SizedBox(
-                      width: double.infinity,
-                      height: 54,
-                      child: OutlinedButton.icon(
-                        onPressed:
-                            _busy || _homing || _running
-                                ? null
-                                : _updateHome,
-                        icon: _homing
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child:
-                                    CircularProgressIndicator(
-                                  strokeWidth: 2.3,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.home_rounded,
-                              ),
-                        label: Text(
-                          _homing
-                              ? 'HOMING...'
-                              : 'UPDATE HOME',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _primaryColor,
-                          side: const BorderSide(
-                            color: _primaryColor,
-                            width: 1.5,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(16),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               ),
-
               const SizedBox(height: 10),
+              SizedBox(
+                height: 50,
+                child: OutlinedButton.icon(
+                  onPressed: _busy || _homing || _running ? null : _updateHome,
+                  icon: _homing
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2))
+                      : const Icon(Icons.home_rounded),
+                  label: Text(_homing ? 'Homing...' : 'Update Home'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = BleLink.instance.isConnected;
+    return Scaffold(
+      backgroundColor: _backgroundColor,
+      appBar: AppBar(
+        flexibleSpace: const AppBarGradient(),
+        elevation: 0,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Free Mode', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+            Text('Choose a mode, set the forces and start',
+                style: TextStyle(fontSize: 11.5, color: AppColors.muted, fontWeight: FontWeight.normal)),
+          ],
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: Center(
+              child: StatusPill(
+                label: connected ? 'Connected' : 'Disconnected',
+                color: connected ? AppColors.success : AppColors.danger,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: LayoutBuilder(builder: (context, c) {
+          const gap = SizedBox(height: 14);
+          final setup = [
+            _modePanel(),
+            gap,
+            _thresholdPanel(),
+            gap,
+            _unityPanel(),
+          ];
+          if (c.maxWidth >= 900) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(18, 18, 9, 24),
+                    children: setup,
+                  ),
+                ),
+                SizedBox(
+                  width: c.maxWidth >= 1200 ? 440 : 380,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(9, 18, 18, 24),
+                    children: [_livePanel()],
+                  ),
+                ),
+              ],
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+            children: [_livePanel(), gap, ...setup],
+          );
+        }),
       ),
     );
   }
+
 }

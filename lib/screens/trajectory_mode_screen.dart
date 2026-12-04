@@ -836,13 +836,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     }
   }
 
-  void _invalidatePath({String? status}) {
-    setState(() {
-      _generatedReady = false;
-      _analysis = PathAnalysis.empty();
-      if (status != null) _status = status;
-    });
-  }
 
   void _addPoint() {
     if (_busy) return;
@@ -1614,43 +1607,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     }
   }
 
-  Future<void> _runRest() async {
-    _restRemaining = _restSeconds;
-    _resting = true;
-
-    if (mounted) {
-      setState(() {
-        _status = 'Rest between sets...';
-      });
-    }
-
-    final completer = Completer<void>();
-    _restTimer?.cancel();
-
-    _restTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!_busy) {
-        timer.cancel();
-        if (!completer.isCompleted) completer.complete();
-        return;
-      }
-
-      _restRemaining--;
-      if (mounted) {
-        setState(() {
-          _status = 'Rest between sets • $_restRemaining sec remaining';
-        });
-      }
-
-      if (_restRemaining <= 0) {
-        timer.cancel();
-        if (!completer.isCompleted) completer.complete();
-      }
-    });
-
-    await completer.future;
-    _resting = false;
-  }
-
   Future<void> _stopTrajectory() async {
     _restTimer?.cancel();
 
@@ -2005,16 +1961,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     return _saved.where((t) => t.name.toLowerCase().contains(q)).toList();
   }
 
-  double get _estimatedSeconds {
-    final speedFactor = switch (_speed) {
-      'Slow' => 0.65,
-      'Fast' => 1.65,
-      _ => 1.0,
-    };
-    final base = _analysis.pathLength <= 0 ? 0 : _analysis.pathLength / 4.5;
-    return base / speedFactor;
-  }
-
   @override
   Widget build(BuildContext context) {
     final connected = BleLink.instance.isConnected;
@@ -2104,7 +2050,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
                             ),
                             if (!narrow)
                               const Text(
-                                'Create a custom path. Add points, preview the path, and run the motion.',
+                                'Create paths, build a session of several motions and run them in order.',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: 12.5, color: AppColors.muted),
@@ -2156,10 +2102,9 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
 
   Widget _buildSteps() {
     final steps = [
-      (1, 'Define Points', 'Add or capture waypoints', true),
-      (2, 'Generate Path', 'Line / Arc / Mixed', _generatedReady),
-      (3, 'Build Session', 'Add & configure motions', _session.isNotEmpty),
-      (4, 'Run Session', 'Motions run in order', _sessionRunning || _started),
+      (1, 'Create Path', 'Type or capture points', true),
+      (2, 'Build Session', 'Add & configure motions', _session.isNotEmpty),
+      (3, 'Run Session', 'Motions run in order', _sessionRunning || _started),
     ];
     return _card(
       child: Padding(
@@ -2303,73 +2248,38 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
   }
 
   Widget _buildWide() {
-    const gap = SizedBox(height: 12);
-    return Column(
+    const gap = SizedBox(height: 14);
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Left: build the path
-            SizedBox(
-              width: 380,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _stage(1, 'Define Points', 'Manual or captured', Icons.add_location_alt_outlined),
-                  _buildInputPanel(),
-                  gap,
-                  _buildPointsCard(),
-                  gap,
-                  _buildAdvancedOptions(),
-                ],
-              ),
-            ),
-            const SizedBox(width: 16),
-            // Right: preview workspace
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _stage(2, 'Preview Path', 'Live 3D and plane views', Icons.view_in_ar_outlined,
-                      done: _generatedReady),
-                  _build3DCard(),
-                  gap,
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: _buildXYCard()),
-                      const SizedBox(width: 12),
-                      Expanded(child: _buildSideViewsCard()),
-                    ],
-                  ),
-                  gap,
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: _buildAnalysisCard()),
-                      const SizedBox(width: 12),
-                      Expanded(child: _buildPathInfoCard()),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
+        SizedBox(
+          width: 430,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _stage(1, 'Create a Path', 'Type points or capture them in Free Mode', Icons.add_location_alt_outlined,
+                  done: _points.isNotEmpty),
+              _buildInputPanel(),
+              gap,
+              _buildPointsCard(),
+              gap,
+              _buildBottomActions(),
+              gap,
+              _buildSavedCard(),
+            ],
+          ),
         ),
-        gap,
-        _buildBottomActions(),
-        const SizedBox(height: 8),
-        _stage(3, 'Session', 'Motion 1, Motion 2 … each with its own settings and rest between',
-            Icons.playlist_play_rounded,
-            done: _session.isNotEmpty),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(flex: 3, child: _buildSessionCard()),
-            const SizedBox(width: 16),
-            SizedBox(width: 460, child: _buildSavedCard()),
-          ],
+        const SizedBox(width: 18),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _stage(2, 'Session', 'Motion 1, Motion 2 … each with its own settings and rest between',
+                  Icons.playlist_play_rounded,
+                  done: _session.isNotEmpty),
+              _buildSessionCard(),
+            ],
+          ),
         ),
       ],
     );
@@ -2378,30 +2288,17 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
   Widget _buildCompact() {
     const gap = SizedBox(height: 12);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _stage(1, 'Define Points', 'Manual or captured', Icons.add_location_alt_outlined),
+        _stage(1, 'Create a Path', 'Manual or captured', Icons.add_location_alt_outlined,
+            done: _points.isNotEmpty),
         _buildInputPanel(),
         gap,
         _buildPointsCard(),
-        const SizedBox(height: 8),
-        _stage(2, 'Preview Path', 'Live 3D and plane views', Icons.view_in_ar_outlined,
-            done: _generatedReady),
-        _build3DCard(),
-        gap,
-        _buildXYCard(),
-        gap,
-        _buildSideViewsCard(),
-        gap,
-        _buildAnalysisCard(),
-        gap,
-        _buildPathInfoCard(),
-        const SizedBox(height: 8),
-        _buildAdvancedOptions(),
         gap,
         _buildBottomActions(),
         const SizedBox(height: 8),
-        _stage(3, 'Session', 'Each motion has its own settings', Icons.playlist_play_rounded,
+        _stage(2, 'Session', 'Each motion has its own settings', Icons.playlist_play_rounded,
             done: _session.isNotEmpty),
         _buildSessionCard(),
         gap,
@@ -2846,596 +2743,51 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     );
   }
 
-  Widget _buildAnalysisCard() {
-    final a = _analysis;
-    final arc = a.type == PathType.arc;
-    final color = a.type == PathType.none
-        ? AppColors.muted
-        : a.valid
-            ? const Color(0xFF0B8F55)
-            : const Color(0xFFB45309);
-
-    return _card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _title('Path Analysis', Icons.timeline),
-            const SizedBox(height: 9),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 12,
-              ),
-              decoration: BoxDecoration(
-                color: a.valid
-                    ? AppColors.successSoft
-                    : AppColors.background,
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Column(
-                children: [
-                  const Text(
-                    'Detected Path Type',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Color(0xFF65758B),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    a.type.label,
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: color,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    a.type.description,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 9.5,
-                      color: Color(0xFF557064),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 9),
-            if (arc && a.center != null)
-              ..._analysisRows([
-                _pair(
-                  'Center (X, Y, Z)',
-                  '(${a.center!.x.toStringAsFixed(2)}, '
-                      '${a.center!.y.toStringAsFixed(2)}, '
-                      '${a.center!.z.toStringAsFixed(2)}) cm',
-                ),
-                _pair('Radius', '${a.radius!.toStringAsFixed(2)} cm'),
-                _pair('Start Angle', '${a.startAngle.toStringAsFixed(1)}°'),
-                _pair('End Angle', '${a.endAngle.toStringAsFixed(1)}°'),
-                _pair('Sweep Angle', '${a.sweepAngle.abs().toStringAsFixed(1)}°'),
-              ]),
-            ..._analysisRows([
-              _pair('Total Path Length', '${a.pathLength.toStringAsFixed(1)} cm'),
-              _pair('Generated Points', '${a.generated.length}'),
-              _pair(
-                'Max Deviation (error)',
-                '${a.maxDeviation.toStringAsFixed(2)} cm',
-              ),
-            ]),
-            const SizedBox(height: 7),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 9,
-                vertical: 8,
-              ),
-              decoration: BoxDecoration(
-                color: a.valid
-                    ? AppColors.successSoft
-                    : const Color(0xFFFFF7E8),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    a.valid ? Icons.check_circle : Icons.warning_amber,
-                    size: 17,
-                    color: a.valid
-                        ? const Color(0xFF0B8F55)
-                        : const Color(0xFFB45309),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      a.valid
-                          ? 'Path is valid and ready to run.'
-                          : 'Generate a path with enough valid points.',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: a.valid
-                            ? const Color(0xFF0B7B4A)
-                            : const Color(0xFF9A5B00),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _analysisRows(List<_Pair> rows) => rows
-      .map(
-        (r) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  r.left,
-                  style: const TextStyle(
-                    fontSize: 9.5,
-                    color: Color(0xFF66768B),
-                  ),
-                ),
-              ),
-              Flexible(
-                child: Text(
-                  r.right,
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      )
-      .toList();
-
-  Widget _build3DCard() {
-    return _card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _title(
-                    '3D Trajectory Preview',
-                    Icons.view_in_ar_outlined,
-                  ),
-                ),
-                _viewSelector(),
-              ],
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 365,
-              child: CustomPaint(
-                painter: _TrajectoryPainter(
-                  input: _points,
-                  generated:
-                      _generatedReady ? _analysis.generated : const [],
-                  freeX: _freeX,
-                  freeY: _freeY,
-                  freeZ: _freeZ,
-                  view: _view,
-                  completed: _completed,
-                  running: _started,
-                ),
-                child: const SizedBox.expand(),
-              ),
-            ),
-            const SizedBox(height: 7),
-            Wrap(
-              spacing: 14,
-              runSpacing: 4,
-              children: [
-                _dotLabel(AppColors.success, 'Start Point'),
-                _dotLabel(Colors.red, 'End Point'),
-                _dotLabel(AppColors.primary, 'Generated Path'),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _viewSelector() {
-    return Wrap(
-      spacing: 2,
-      children: ['3D', 'XY', 'XZ', 'YZ']
-          .map(
-            (v) => InkWell(
-              onTap: () => setState(() => _view = v),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                decoration: BoxDecoration(
-                  color: _view == v
-                      ? AppColors.primary
-                      : AppColors.background,
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Text(
-                  v,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: _view == v
-                        ? Colors.white
-                        : AppColors.muted,
-                  ),
-                ),
-              ),
-            ),
-          )
-          .toList(),
-    );
-  }
-
-  Widget _buildXYCard() {
-    return _graphCard(
-      title: 'Generated Path (Top View - XY)',
-      icon: Icons.gps_fixed,
-      painter: _PlanarPainter(
-        input: _points,
-        generated: _generatedReady ? _analysis.generated : const [],
-        plane: 'XY',
-      ),
-    );
-  }
-
-  Widget _buildSideViewsCard() {
-    return _card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _title(
-                    'Generated Path (Side Views)',
-                    Icons.center_focus_strong,
-                  ),
-                ),
-                Wrap(
-                  spacing: 3,
-                  children: ['XZ', 'YZ', '3D']
-                      .map(
-                        (v) => InkWell(
-                          onTap: () => setState(() => _sideView = v),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _sideView == v
-                                  ? AppColors.primary
-                                  : AppColors.background,
-                              borderRadius: BorderRadius.circular(7),
-                            ),
-                            child: Text(
-                              v == '3D' ? '3D View' : '$v View',
-                              style: TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                color: _sideView == v
-                                    ? Colors.white
-                                    : AppColors.muted,
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ],
-            ),
-            const SizedBox(height: 7),
-            SizedBox(
-              height: 210,
-              child: CustomPaint(
-                painter: _sideView == '3D'
-                    ? _TrajectoryPainter(
-                        input: _points,
-                        generated:
-                            _generatedReady ? _analysis.generated : const [],
-                        freeX: _freeX,
-                        freeY: _freeY,
-                        freeZ: _freeZ,
-                        view: '3D',
-                        completed: _completed,
-                        running: _started,
-                      )
-                    : _PlanarPainter(
-                        input: _points,
-                        generated:
-                            _generatedReady ? _analysis.generated : const [],
-                        plane: _sideView,
-                      ),
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _graphCard({
-    required String title,
-    required IconData icon,
-    required CustomPainter painter,
-  }) {
-    return _card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _title(title, icon),
-            const SizedBox(height: 7),
-            SizedBox(
-              height: 230,
-              child: CustomPaint(
-                painter: painter,
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPathInfoCard() {
-    final a = _analysis;
-    return _card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _title('Path Information', Icons.info_outline),
-            const SizedBox(height: 10),
-            _infoLine('Path Type', a.type.label, badge: a.valid),
-            _infoLine('Total Input Points', '${_points.length}'),
-            _infoLine('Total Generated Points', '${a.generated.length}'),
-            _infoLine('Path Length', '${a.pathLength.toStringAsFixed(1)} cm'),
-            _infoLine(
-              'Estimated Time ($_speed)',
-              a.pathLength > 0
-                  ? '~ ${_estimatedSeconds.toStringAsFixed(1)} s'
-                  : '--',
-            ),
-            _infoLine(
-              'Max Deviation',
-              '${a.maxDeviation.toStringAsFixed(2)} cm',
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(9),
-              decoration: BoxDecoration(
-                color: AppColors.background,
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Text(
-                _generatedReady
-                    ? 'Preview uses ${a.generated.length} generated points. '
-                        'Device uses ${_executionPoints.length}/$maxExecutionPoints points '
-                        '(maximum 150 device points).'
-                    : 'Generate the path to calculate preview and execution points.',
-                style: const TextStyle(
-                  fontSize: 9.5,
-                  color: AppColors.muted,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _infoLine(String label, String value, {bool badge = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 10,
-                color: Color(0xFF66768B),
-              ),
-            ),
-          ),
-          if (badge)
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE7F8EF),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF07804B),
-                ),
-              ),
-            )
-          else
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAdvancedOptions() {
-    return _card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _title('Path Options', Icons.tune),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 14,
-              runSpacing: 12,
-              children: [
-                _dropdownBox(
-                  'Path Smoothing',
-                  _smoothing,
-                  const ['Off', 'Low', 'Medium', 'High'],
-                  (v) {
-                    setState(() {
-                      _smoothing = v!;
-                      _generatedReady = false;
-                      _analysis = PathAnalysis.empty();
-                    });
-                  },
-                ),
-                _doubleStepper(
-                  'Tolerance (cm)',
-                  _tolerance,
-                  min: 0.1,
-                  max: 10,
-                  step: 0.1,
-                  onMinus: () => setState(() {
-                    _tolerance =
-                        (_tolerance - 0.1).clamp(0.1, 10.0).toDouble();
-                    _generatedReady = false;
-                    _analysis = PathAnalysis.empty();
-                  }),
-                  onPlus: () => setState(() {
-                    _tolerance =
-                        (_tolerance + 0.1).clamp(0.1, 10.0).toDouble();
-                    _generatedReady = false;
-                    _analysis = PathAnalysis.empty();
-                  }),
-                ),
-                _dropdownBox(
-                  'Point Spacing',
-                  _spacingMode,
-                  const ['Auto', 'Custom'],
-                  (v) => setState(() {
-                    _spacingMode = v!;
-                    _generatedReady = false;
-                    _analysis = PathAnalysis.empty();
-                  }),
-                ),
-                if (_spacingMode == 'Custom')
-                  _doubleStepper(
-                    'Spacing (cm)',
-                    _customSpacing,
-                    min: 0.25,
-                    max: 10,
-                    step: 0.25,
-                    onMinus: () => setState(() {
-                      _customSpacing =
-                          (_customSpacing - 0.25).clamp(0.25, 10.0).toDouble();
-                      _generatedReady = false;
-                      _analysis = PathAnalysis.empty();
-                    }),
-                    onPlus: () => setState(() {
-                      _customSpacing =
-                          (_customSpacing + 0.25).clamp(0.25, 10.0).toDouble();
-                      _generatedReady = false;
-                      _analysis = PathAnalysis.empty();
-                    }),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildBottomActions() {
-    final ready = _generatedReady && _analysis.valid && _points.isNotEmpty;
     final lock = _busy || _sessionRunning;
+    final canAdd = !lock && _points.isNotEmpty;
 
     Widget outlined(String label, IconData icon, VoidCallback? onTap, {Color? color}) {
       return OutlinedButton.icon(
         onPressed: onTap,
-        icon: Icon(icon),
+        icon: Icon(icon, size: 19),
         label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
         style: OutlinedButton.styleFrom(
           foregroundColor: color ?? AppColors.primary,
           side: BorderSide(color: (color ?? AppColors.primary).withOpacity(0.35)),
-          padding: const EdgeInsets.symmetric(vertical: 17, horizontal: 10),
+          padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 10),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
         ),
       );
     }
 
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          flex: 2,
-          child: FilledButton.icon(
-            onPressed: lock ? null : _generatePath,
-            icon: const Icon(Icons.auto_graph_rounded),
-            label: const Text('Generate Path & Preview'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.success,
-              padding: const EdgeInsets.symmetric(vertical: 17),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
-            ),
+        FilledButton.icon(
+          onPressed: canAdd ? _addCurrentPathToSession : null,
+          icon: const Icon(Icons.playlist_add_rounded),
+          label: Text('Add Path as Motion ${_session.length + 1}'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            padding: const EdgeInsets.symmetric(vertical: 17),
+            textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 15),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
           ),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          flex: 2,
-          child: FilledButton.icon(
-            onPressed: lock || !ready ? null : _addCurrentPathToSession,
-            icon: const Icon(Icons.playlist_add_rounded),
-            label: Text('Add Path as Motion ${_session.length + 1}'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              padding: const EdgeInsets.symmetric(vertical: 17),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(child: outlined('Save Path', Icons.save_outlined, canAdd ? _saveTrajectory : null)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: outlined('Clear', Icons.delete_outline, lock || _points.isEmpty ? null : _clearAll,
+                  color: AppColors.danger),
             ),
-          ),
+            const SizedBox(width: 8),
+            Expanded(child: outlined('Home', Icons.home_outlined, lock ? null : _home)),
+          ],
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: outlined('Clear Points', Icons.delete_outline, lock || _points.isEmpty ? null : _clearAll,
-              color: AppColors.danger),
-        ),
-        const SizedBox(width: 10),
-        Expanded(child: outlined('Home', Icons.home_outlined, lock ? null : _home)),
       ],
     );
   }
@@ -3652,7 +3004,7 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
               // Also show Stop while a single saved trajectory is being tested.
               running: running || _busy,
               startLabel: _session.isEmpty ? 'Run Current Path' : 'Start Session',
-              onStart: _busy || (_session.isEmpty && !(_generatedReady && _analysis.valid))
+              onStart: _busy || (_session.isEmpty && _points.isEmpty)
                   ? null
                   : _runSession,
               onStop: _stopSession,
@@ -3841,96 +3193,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     );
   }
 
-  Widget _doubleStepper(
-    String label,
-    double value, {
-    required double min,
-    required double max,
-    required double step,
-    required VoidCallback onMinus,
-    required VoidCallback onPlus,
-  }) {
-    return SizedBox(
-      width: 205,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.muted,
-            ),
-          ),
-          const SizedBox(height: 5),
-          Row(
-            children: [
-              _smallButton(Icons.remove, onMinus),
-              SizedBox(
-                width: 72,
-                child: Center(
-                  child: Text(
-                    value.toStringAsFixed(step < 0.5 ? 1 : 2),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-              _smallButton(Icons.add, onPlus),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _dropdownBox(
-    String label,
-    String value,
-    List<String> values,
-    ValueChanged<String?> onChanged,
-  ) {
-    return SizedBox(
-      width: 180,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: AppColors.muted,
-            ),
-          ),
-          const SizedBox(height: 4),
-          DropdownButtonFormField<String>(
-            value: value,
-            isDense: true,
-            decoration: InputDecoration(
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(9),
-              ),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            ),
-            items: values
-                .map(
-                  (v) => DropdownMenuItem<String>(
-                    value: v,
-                    child: Text(v, style: const TextStyle(fontSize: 11)),
-                  ),
-                )
-                .toList(),
-            onChanged: _busy ? null : onChanged,
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget _smallInfoRow(IconData icon, String label, String value) {
     return Container(
@@ -4082,29 +3344,6 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
     );
   }
 
-  Widget _dotLabel(Color color, String text) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 9,
-          height: 9,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 5),
-        Text(
-          text,
-          style: const TextStyle(fontSize: 10),
-        ),
-      ],
-    );
-  }
-
-  _Pair _pair(String left, String right) => _Pair(left, right);
-
   Widget _card({required Widget child}) {
     return Container(
       decoration: BoxDecoration(
@@ -4119,449 +3358,44 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
 
 }
 
-class _Pair {
-  final String left;
-  final String right;
-
-  const _Pair(this.left, this.right);
-}
-
-class _TrajectoryPainter extends CustomPainter {
-  final List<TrajectoryPoint> input;
-  final List<TrajectoryPoint> generated;
-  final double? freeX;
-  final double? freeY;
-  final double? freeZ;
-  final String view;
-  final int completed;
-  final bool running;
-
-  const _TrajectoryPainter({
-    required this.input,
-    required this.generated,
-    required this.freeX,
-    required this.freeY,
-    required this.freeZ,
-    required this.view,
-    required this.completed,
-    required this.running,
-  });
-
-  Offset _project(TrajectoryPoint p, Size size) {
-    final double minX = input.isEmpty
-        ? 0.0
-        : input.map((q) => q.x).reduce((a, b) => math.min(a, b).toDouble());
-    final double maxX = input.isEmpty
-        ? 60.0
-        : input.map((q) => q.x).reduce((a, b) => math.max(a, b).toDouble());
-    final double minY = input.isEmpty
-        ? -40.0
-        : input.map((q) => q.y).reduce((a, b) => math.min(a, b).toDouble());
-    final double maxY = input.isEmpty
-        ? 40.0
-        : input.map((q) => q.y).reduce((a, b) => math.max(a, b).toDouble());
-    final double minZ = input.isEmpty
-        ? -40.0
-        : input.map((q) => q.z).reduce((a, b) => math.min(a, b).toDouble());
-    final double maxZ = input.isEmpty
-        ? 40.0
-        : input.map((q) => q.z).reduce((a, b) => math.max(a, b).toDouble());
-
-    final all = [
-      ...input,
-      ...generated,
-      if (freeX != null && freeY != null && freeZ != null)
-        TrajectoryPoint(freeX!, freeY!, freeZ!),
-    ];
-
-    double lo(String axis) {
-      final values = all.map((q) {
-        switch (axis) {
-          case 'x':
-            return q.x;
-          case 'y':
-            return q.y;
-          default:
-            return q.z;
-        }
-      });
-      return values.reduce((a, b) => math.min(a, b).toDouble());
-    }
-
-    double hi(String axis) {
-      final values = all.map((q) {
-        switch (axis) {
-          case 'x':
-            return q.x;
-          case 'y':
-            return q.y;
-          default:
-            return q.z;
-        }
-      });
-      return values.reduce((a, b) => math.max(a, b).toDouble());
-    }
-
-    final double x0 = math.min(minX, lo('x')).toDouble();
-    final double x1 = math.max(maxX, hi('x')).toDouble();
-    final double y0 = math.min(minY, lo('y')).toDouble();
-    final double y1 = math.max(maxY, hi('y')).toDouble();
-    final double z0 = math.min(minZ, lo('z')).toDouble();
-    final double z1 = math.max(maxZ, hi('z')).toDouble();
-
-    double norm(double v, double a, double b) {
-      final double d = math.max(1.0, b - a).toDouble();
-      return (v - a) / d;
-    }
-
-    if (view == 'XY') {
-      return Offset(
-        28 + norm(p.x, x0, x1) * (size.width - 55),
-        size.height - 25 - norm(p.y, y0, y1) * (size.height - 45),
-      );
-    }
-
-    if (view == 'XZ') {
-      return Offset(
-        28 + norm(p.x, x0, x1) * (size.width - 55),
-        size.height - 25 - norm(p.z, z0, z1) * (size.height - 45),
-      );
-    }
-
-    if (view == 'YZ') {
-      return Offset(
-        28 + norm(p.y, y0, y1) * (size.width - 55),
-        size.height - 25 - norm(p.z, z0, z1) * (size.height - 45),
-      );
-    }
-
-    // 3D oblique projection.
-    final xn = norm(p.x, x0, x1) - 0.5;
-    final yn = norm(p.y, y0, y1) - 0.5;
-    final zn = norm(p.z, z0, z1) - 0.5;
-    final double scale = math.min(size.width, size.height).toDouble() * 0.72;
-
-    return Offset(
-      size.width * 0.50 + (xn * 0.95 + yn * 0.60) * scale,
-      size.height * 0.60 +
-          (xn * 0.25 + yn * 0.32 - zn * 1.05) * scale,
-    );
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xFFF6F9FC),
-    );
-
-    final grid = Paint()
-      ..color = const Color(0x1B8EA0B4)
-      ..strokeWidth = 1;
-
-    for (int i = 1; i < 9; i++) {
-      final x = i * size.width / 9;
-      final y = i * size.height / 9;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
-
-    final source = generated.isNotEmpty ? generated : input;
-    if (source.isNotEmpty) {
-      final projected = source.map((p) => _project(p, size)).toList();
-      final path = Path()..moveTo(projected.first.dx, projected.first.dy);
-      for (final p in projected.skip(1)) {
-        path.lineTo(p.dx, p.dy);
+/// Saved trajectories, as stored by the Trajectory page. Used by Play in
+/// Motion so it can follow a trajectory path.
+Future<List<SavedTrajectory>> loadSavedTrajectories() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_TrajectoryModeScreenState.storageKey);
+    if (raw == null || raw.isEmpty) return [];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return [];
+    final items = <SavedTrajectory>[];
+    for (final item in decoded) {
+      if (item is Map) {
+        try {
+          final t = SavedTrajectory.fromJson(Map<String, dynamic>.from(item));
+          if (t.points.isNotEmpty) items.add(t);
+        } catch (_) {}
       }
-
-      final shadow = Paint()
-        ..color = const Color(0x254F8EF7)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 8
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-
-      final line = Paint()
-        ..color = AppColors.primary
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-
-      canvas.drawPath(path, shadow);
-      canvas.drawPath(path, line);
-
-      if (input.isNotEmpty) {
-        for (final p in input) {
-          canvas.drawCircle(
-            _project(p, size),
-            4.5,
-            Paint()..color = Colors.red,
-          );
-        }
-      }
-
-      canvas.drawCircle(
-        _project(source.first, size),
-        6.5,
-        Paint()..color = AppColors.success,
-      );
-      canvas.drawCircle(
-        _project(source.last, size),
-        6.5,
-        Paint()..color = Colors.red,
-      );
-
-      if (running && completed > 0 && completed <= source.length) {
-        canvas.drawCircle(
-          _project(source[completed - 1], size),
-          8,
-          Paint()..color = const Color(0xFFFFA600),
-        );
-      }
-    } else {
-      _text(
-        canvas,
-        'Generate a path to preview',
-        Offset(size.width * 0.34, size.height * 0.48),
-        AppColors.muted,
-      );
     }
-
-    if (freeX != null && freeY != null && freeZ != null) {
-      final fp = _project(
-        TrajectoryPoint(freeX!, freeY!, freeZ!),
-        size,
-      );
-      canvas.drawCircle(
-        fp,
-        7,
-        Paint()..color = const Color(0xFFFFA600),
-      );
-      canvas.drawCircle(
-        fp,
-        13,
-        Paint()
-          ..color = const Color(0x66FFA600)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
-      );
-    }
-
-    _text(
-      canvas,
-      view == '3D' ? 'X / Y / Z' : view,
-      const Offset(10, 8),
-      AppColors.inkSoft,
-      size: 10,
-    );
-  }
-
-  void _text(
-    Canvas canvas,
-    String text,
-    Offset pos,
-    Color color, {
-    double size = 11,
-  }) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: color,
-          fontSize: size,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, pos);
-  }
-
-  @override
-  bool shouldRepaint(covariant _TrajectoryPainter oldDelegate) {
-    return oldDelegate.input != input ||
-        oldDelegate.generated != generated ||
-        oldDelegate.freeX != freeX ||
-        oldDelegate.freeY != freeY ||
-        oldDelegate.freeZ != freeZ ||
-        oldDelegate.view != view ||
-        oldDelegate.completed != completed ||
-        oldDelegate.running != running;
+    return items;
+  } catch (_) {
+    return [];
   }
 }
 
-class _PlanarPainter extends CustomPainter {
-  final List<TrajectoryPoint> input;
-  final List<TrajectoryPoint> generated;
-  final String plane;
-
-  const _PlanarPainter({
-    required this.input,
-    required this.generated,
-    required this.plane,
+/// The path a trajectory sends to the device: generated through the same
+/// planner the Trajectory page uses, limited to [maxPoints] points.
+List<TrajectoryPoint> trajectoryDevicePoints(
+  List<TrajectoryPoint> points, {
+  int maxPoints = 150,
+}) {
+  if (points.length < 2) return List.of(points);
+  final total = PathPlanner.analyze(points, tolerance: 1.0, spacing: 1, smoothing: 'Medium').pathLength;
+  final spacing = (total / 55.0).clamp(0.25, 3.0).toDouble();
+  final a = PathPlanner.analyze(points, tolerance: 1.0, spacing: spacing, smoothing: 'Medium');
+  final source = a.generated.isNotEmpty ? a.generated : points;
+  if (source.length <= maxPoints) return source;
+  return List.generate(maxPoints, (i) {
+    final t = i / (maxPoints - 1);
+    return source[(t * (source.length - 1)).round()];
   });
-
-  List<double> _coords(TrajectoryPoint p) {
-    switch (plane) {
-      case 'YZ':
-        return [p.y, p.z];
-      case 'XZ':
-        return [p.x, p.z];
-      default:
-        return [p.x, p.y];
-    }
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xFFF7FAFC),
-    );
-
-    final all = [...input, ...generated];
-    if (all.isEmpty) {
-      _text(
-        canvas,
-        'Generate a path to preview',
-        Offset(size.width * 0.27, size.height * 0.45),
-      );
-      return;
-    }
-
-    final xy = all.map(_coords).toList();
-    double minX = xy.map((v) => v[0]).reduce((a, b) => math.min(a, b).toDouble());
-    double maxX = xy.map((v) => v[0]).reduce((a, b) => math.max(a, b).toDouble());
-    double minY = xy.map((v) => v[1]).reduce((a, b) => math.min(a, b).toDouble());
-    double maxY = xy.map((v) => v[1]).reduce((a, b) => math.max(a, b).toDouble());
-
-    if ((maxX - minX).abs() < 1) {
-      minX -= 1;
-      maxX += 1;
-    }
-    if ((maxY - minY).abs() < 1) {
-      minY -= 1;
-      maxY += 1;
-    }
-
-    final padX = (maxX - minX) * 0.10;
-    final padY = (maxY - minY) * 0.10;
-    minX -= padX;
-    maxX += padX;
-    minY -= padY;
-    maxY += padY;
-
-    Offset project(List<double> v) {
-      final nx = (v[0] - minX) / math.max(1e-6, maxX - minX).toDouble();
-      final ny = (v[1] - minY) / math.max(1e-6, maxY - minY).toDouble();
-      return Offset(
-        32 + nx * (size.width - 45),
-        size.height - 28 - ny * (size.height - 45),
-      );
-    }
-
-    final grid = Paint()
-      ..color = const Color(0x1D94A3B8)
-      ..strokeWidth = 1;
-
-    for (int i = 0; i <= 5; i++) {
-      final x = 32 + i * (size.width - 45) / 5;
-      final y = size.height - 28 - i * (size.height - 45) / 5;
-      canvas.drawLine(Offset(x, 10), Offset(x, size.height - 28), grid);
-      canvas.drawLine(Offset(32, y), Offset(size.width - 13, y), grid);
-    }
-
-    final source = generated.isNotEmpty ? generated : input;
-    final pts = source.map(_coords).map(project).toList();
-
-    if (pts.length >= 2) {
-      final path = Path()..moveTo(pts.first.dx, pts.first.dy);
-      for (final p in pts.skip(1)) path.lineTo(p.dx, p.dy);
-
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = AppColors.primary
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..strokeCap = StrokeCap.round,
-      );
-
-      if (generated.isNotEmpty) {
-        for (final p in pts) {
-          canvas.drawCircle(
-            p,
-            2.4,
-            Paint()..color = AppColors.primary,
-          );
-        }
-      }
-    }
-
-    for (final p in input) {
-      canvas.drawCircle(
-        project(_coords(p)),
-        5,
-        Paint()..color = Colors.red,
-      );
-    }
-
-    canvas.drawCircle(
-      project(_coords(source.first)),
-      6,
-      Paint()..color = AppColors.success,
-    );
-    canvas.drawCircle(
-      project(_coords(source.last)),
-      6,
-      Paint()..color = Colors.red,
-    );
-
-    _text(
-      canvas,
-      plane == 'XY'
-          ? 'X (cm) →'
-          : plane == 'XZ'
-              ? 'X (cm) →'
-              : 'Y (cm) →',
-      const Offset(35, 2),
-    );
-    _text(
-      canvas,
-      plane == 'XY'
-          ? 'Y (cm)'
-          : plane == 'XZ'
-              ? 'Z (cm)'
-              : 'Z (cm)',
-      const Offset(4, 14),
-    );
-  }
-
-  void _text(
-    Canvas canvas,
-    String text,
-    Offset pos, [
-    Color color = AppColors.muted,
-  ]) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: color,
-          fontSize: 9.5,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, pos);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PlanarPainter oldDelegate) {
-    return oldDelegate.input != input ||
-        oldDelegate.generated != generated ||
-        oldDelegate.plane != plane;
-  }
 }

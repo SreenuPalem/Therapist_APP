@@ -559,7 +559,23 @@ class BleLink {
     required List<double> directionalThresholds,
     double speedFactor = 2.0,
     required List<MotionSample> samples,
+  }) {
+    return startMotionFreeModeXyz(
+      directionalThresholds: directionalThresholds,
+      speedFactor: speedFactor,
+      pointsCm: samples.map((s) => motorStepsToXyzCm(s.p1, s.p2, s.p3)).toList(),
+    );
+  }
+
+  /// Play in Motion with a path already in XYZ cm (for example a saved
+  /// trajectory). Sends exactly the same MFREE_BEGIN / MFREE_POINT /
+  /// MFREE_END sequence as [startMotionFreeMode].
+  Future<void> startMotionFreeModeXyz({
+    required List<double> directionalThresholds,
+    double speedFactor = 2.0,
+    required List<List<double>> pointsCm,
   }) async {
+    final samples = pointsCm;
     if (samples.length < 2 || samples.length > 150) {
       throw Exception('Motion path must contain 2 to 150 points');
     }
@@ -578,8 +594,7 @@ class BleLink {
     );
     if (begin.startsWith('ERR:')) throw Exception('ESP rejected motion path: $begin');
 
-    for (final s in samples) {
-      final xyz = motorStepsToXyzCm(s.p1, s.p2, s.p3);
+    for (final xyz in samples) {
       await send('MFREE_POINT,'
           '${xyz[0].toStringAsFixed(3)},'
           '${xyz[1].toStringAsFixed(3)},'

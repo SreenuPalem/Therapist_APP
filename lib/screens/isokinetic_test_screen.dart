@@ -9,9 +9,22 @@ import '../services/motion_storage.dart';
 import '../widgets/device_status_bar.dart';
 import '../widgets/live_line_chart.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/motion_session_ui.dart';
+import '../theme/app_theme.dart';
+
+class _IsoEntry {
+  final Key key = UniqueKey();
+  final SavedMotion motion;
+  final MotionSettings settings;
+  _IsoEntry(this.motion, this.settings);
+}
 
 class IsokineticTestScreen extends StatefulWidget {
-  const IsokineticTestScreen({super.key});
+  /// True when shown inside the Strength Test page (no own app bar; Stop
+  /// and Done return to the setup instead of closing the page).
+  final bool embedded;
+
+  const IsokineticTestScreen({super.key, this.embedded = false});
 
   @override
   State<IsokineticTestScreen> createState() =>
@@ -61,6 +74,10 @@ class _IsokineticTestScreenState
   // ============================================================
 
   List<IsokineticMotionConfig> orderedConfigs = [];
+
+  // One-page setup.
+  final List<_IsoEntry> _setup = [];
+  Key? _setupExpanded;
 
   // ============================================================
   // PLAYBACK
@@ -129,7 +146,7 @@ class _IsokineticTestScreenState
 
     // Best effort cleanup.
     unawaited(
-      BleLink.instance.stopStrengthTest(),
+      BleLink.instance.stopStrengthTest().catchError((_) {}),
     );
 
     super.dispose();
@@ -165,186 +182,6 @@ class _IsokineticTestScreenState
         'Could not load motions: $e',
       );
     }
-  }
-
-  // ============================================================
-  // SELECTION
-  // ============================================================
-
-  void _toggleMotion(
-    SavedMotion motion,
-  ) {
-    setState(() {
-      if (selectedIds.contains(motion.id)) {
-        selectedIds.remove(motion.id);
-      } else {
-        selectedIds.add(motion.id);
-      }
-    });
-  }
-
-  // ============================================================
-  // START CONFIGURATION
-  // ============================================================
-
-  void _startConfiguration() {
-    selectedMotions = motions
-        .where(
-          (m) => selectedIds.contains(m.id),
-        )
-        .toList();
-
-    if (selectedMotions.isEmpty) {
-      _showError(
-        'Please select at least one motion.',
-      );
-      return;
-    }
-
-    configs.clear();
-
-    configureIndex = 0;
-
-    _loadConfigDefaults();
-
-    setState(() {
-      page = 1;
-    });
-  }
-
-  // ============================================================
-  // CONFIG DEFAULTS
-  // ============================================================
-
-  void _loadConfigDefaults() {
-    final motion =
-        selectedMotions[configureIndex];
-
-    final existing =
-        configs[motion.id];
-
-    if (existing != null) {
-      setsCtrl.text =
-          existing.sets.toString();
-
-      repsCtrl.text =
-          existing.reps.toString();
-
-      restCtrl.text =
-          existing.restSeconds.toString();
-    } else {
-      setsCtrl.text = '1';
-      repsCtrl.text = '1';
-      restCtrl.text = '0';
-    }
-  }
-
-  // ============================================================
-  // SAVE CURRENT CONFIG
-  // ============================================================
-
-  void _saveCurrentConfig() {
-    final motion =
-        selectedMotions[configureIndex];
-
-    int sets =
-        int.tryParse(
-              setsCtrl.text.trim(),
-            ) ??
-            1;
-
-    int reps =
-        int.tryParse(
-              repsCtrl.text.trim(),
-            ) ??
-            1;
-
-    int rest =
-        int.tryParse(
-              restCtrl.text.trim(),
-            ) ??
-            0;
-
-    if (sets < 1) sets = 1;
-    if (reps < 1) reps = 1;
-    if (rest < 0) rest = 0;
-
-    configs[motion.id] =
-        IsokineticMotionConfig(
-      motion: motion,
-      sets: sets,
-      reps: reps,
-      restSeconds: rest,
-    );
-  }
-
-  // ============================================================
-  // NEXT CONFIG
-  // ============================================================
-
-  void _nextConfig() {
-    _saveCurrentConfig();
-
-    if (configureIndex <
-        selectedMotions.length - 1) {
-      setState(() {
-        configureIndex++;
-        _loadConfigDefaults();
-      });
-    } else {
-      orderedConfigs =
-          selectedMotions
-              .map((m) => configs[m.id]!)
-              .toList();
-
-      setState(() {
-        page = 2;
-      });
-    }
-  }
-
-  // ============================================================
-  // BACK CONFIG
-  // ============================================================
-
-  void _backConfig() {
-    _saveCurrentConfig();
-
-    if (configureIndex > 0) {
-      setState(() {
-        configureIndex--;
-        _loadConfigDefaults();
-      });
-    } else {
-      setState(() {
-        page = 0;
-      });
-    }
-  }
-
-  // ============================================================
-  // REORDER
-  // ============================================================
-
-  void _reorder(
-    int oldIndex,
-    int newIndex,
-  ) {
-    setState(() {
-      if (newIndex > oldIndex) {
-        newIndex--;
-      }
-
-      final item =
-          orderedConfigs.removeAt(
-        oldIndex,
-      );
-
-      orderedConfigs.insert(
-        newIndex,
-        item,
-      );
-    });
   }
 
   // ============================================================
@@ -619,7 +456,8 @@ class _IsokineticTestScreenState
     }
 
     final rest =
-        int.tryParse(
+        orderedConfigs[currentMotionIndex].restAfterMotionSeconds ??
+            int.tryParse(
               motionRestCtrl.text.trim(),
             ) ??
             0;
@@ -773,7 +611,7 @@ class _IsokineticTestScreenState
 
     if (!mounted) return;
 
-    Navigator.of(context).pop();
+    _leavePlaying();
   }
 
   // ============================================================
@@ -797,566 +635,335 @@ class _IsokineticTestScreenState
 
   @override
   Widget build(BuildContext context) {
-    switch (page) {
-      case 0:
-        return _buildSelection();
+    return page == 3 ? _buildPlaying() : _buildSetup();
+  }
 
-      case 1:
-        return _buildConfiguration();
+  // ============================================================
+  // ONE-PAGE SETUP: library on the left, session on the right
+  // ============================================================
 
-      case 2:
-        return _buildReview();
+  int _countInSession(SavedMotion m) =>
+      _setup.where((e) => e.motion.id == m.id).length;
 
-      case 3:
-        return _buildPlaying();
+  void _addToSetup(SavedMotion m) {
+    setState(() {
+      final settings = _setup.isEmpty ? MotionSettings(restAfterSeconds: 30) : _setup.last.settings.copy();
+      final e = _IsoEntry(m, settings);
+      _setup.add(e);
+      _setupExpanded = e.key;
+    });
+  }
 
-      default:
-        return _buildSelection();
+  Future<void> _startFromSetup() async {
+    if (_setup.isEmpty) return;
+    orderedConfigs = [
+      for (var i = 0; i < _setup.length; i++)
+        IsokineticMotionConfig(
+          motion: _setup[i].motion,
+          sets: _setup[i].settings.sets,
+          reps: _setup[i].settings.reps,
+          restSeconds: _setup[i].settings.setRestSeconds,
+          restAfterMotionSeconds:
+              i < _setup.length - 1 ? _setup[i].settings.restAfterSeconds : 0,
+        ),
+    ];
+    await _startTest();
+  }
+
+  /// Leaves the playing view. Inside the Strength Test page it returns to
+  /// the setup (keeping the session); opened on its own it closes the page.
+  void _leavePlaying() {
+    restTimer?.cancel();
+    if (widget.embedded) {
+      setState(() {
+        page = 0;
+        playing = false;
+        resting = false;
+        betweenMotionRest = false;
+        completed = false;
+        stopping = false;
+        loadingMotion = false;
+        status = '';
+      });
+    } else {
+      Navigator.of(context).pop();
     }
   }
 
-  // ============================================================
-  // SELECTION SCREEN
-  // ============================================================
+  Widget _buildSetup() {
+    final q = search.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? motions
+        : motions.where((m) => m.name.toLowerCase().contains(q)).toList();
 
-  Widget _buildSelection() {
-    final filtered =
-        motions.where((m) {
-      return m.name
-          .toLowerCase()
-          .contains(
-            search.toLowerCase().trim(),
-          );
-    }).toList();
-
-    return Scaffold(
-      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
-        leading: const BackButton(),
-        title:
-            const Text('Isokinetic Test'),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding:
-                const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Select one or more motions',
-                  style: TextStyle(
-                    color:
-                        Colors.grey.shade600,
-                  ),
-                ),
-
-                const SizedBox(height: 10),
-
-                TextField(
-                  decoration:
-                      const InputDecoration(
-                    hintText:
-                        'Search motions',
-                    prefixIcon:
-                        Icon(Icons.search),
-                    isDense: true,
-                  ),
-                  onChanged: (value) {
-                    setState(() {
-                      search = value;
-                    });
-                  },
-                ),
-
-                const SizedBox(height: 8),
-
-                Text(
-                  '${selectedIds.length} selected',
-                  style: TextStyle(
-                    color:
-                        Colors.grey.shade600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Expanded(
-            child: loading
-                ? const Center(
-                    child:
-                        CircularProgressIndicator(),
-                  )
-                : filtered.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'No saved motions yet.',
-                        ),
-                      )
-                    : ListView.builder(
-                        padding:
-                            const EdgeInsets
-                                .symmetric(
-                          horizontal: 12,
-                        ),
-                        itemCount:
-                            filtered.length,
-                        itemBuilder:
-                            (context, index) {
-                          final motion =
-                              filtered[index];
-
-                          final selected =
-                              selectedIds
-                                  .contains(
-                            motion.id,
-                          );
-
-                          return Card(
-                            margin:
-                                const EdgeInsets
-                                    .symmetric(
-                              vertical: 6,
-                            ),
-                            child:
-                                CheckboxListTile(
-                              value: selected,
-                              onChanged:
-                                  (_) {
-                                _toggleMotion(
-                                  motion,
-                                );
-                              },
-                              title: Text(
-                                motion.name,
-                                style:
-                                    const TextStyle(
-                                  fontWeight:
-                                      FontWeight
-                                          .w600,
+    Widget library({required bool scrollable}) {
+      final list = loading
+          ? const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          : filtered.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('No recorded motions found.',
+                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+                )
+              : ListView.separated(
+                  shrinkWrap: !scrollable,
+                  physics: scrollable ? null : const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 4),
+                  itemBuilder: (_, i) {
+                    final m = filtered[i];
+                    final count = _countInSession(m);
+                    return Material(
+                      color: count > 0 ? AppColors.primarySoft.withOpacity(0.6) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(AppRadii.md),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(AppRadii.md),
+                        onTap: () => _addToSetup(m),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  gradient: AppColors.buttonGradient,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(Icons.speed_rounded, color: Colors.white, size: 22),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(m.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+                                    Text(
+                                      '${m.sampleCount} samples • ${DateFormat('d MMM, h:mm a').format(m.createdAt)}',
+                                      style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              subtitle:
-                                  Text(
-                                '${DateFormat('d MMM yyyy • h:mm a').format(motion.createdAt)}'
-                                ' • ${motion.sampleCount} samples',
+                              if (count > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary,
+                                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                                  ),
+                                  child: Text(count == 1 ? 'Added' : 'Added ×$count',
+                                      style: const TextStyle(
+                                          color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                                ),
+                              IconButton(
+                                tooltip: 'Add to test',
+                                onPressed: () => _addToSetup(m),
+                                icon: const Icon(Icons.add_circle_rounded, color: AppColors.primary),
                               ),
-                              secondary:
-                                  const Icon(
-                                Icons
-                                    .speed,
-                                color:
-                                    Colors.teal,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-          ),
-
-          Padding(
-            padding:
-                const EdgeInsets.all(16),
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed:
-                    selectedIds.isEmpty
-                        ? null
-                        : _startConfiguration,
-                icon: const Icon(
-                  Icons.tune,
-                ),
-                label: Text(
-                  selectedIds.isEmpty
-                      ? 'Configure Selected'
-                      : 'Configure '
-                          '${selectedIds.length} Motion'
-                          '${selectedIds.length == 1 ? '' : 's'}',
-                ),
-              ),
-            ),
-          ),
-
-          const DeviceStatusBar(),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // CONFIGURATION SCREEN
-  // ============================================================
-
-  Widget _buildConfiguration() {
-    final motion =
-        selectedMotions[configureIndex];
-
-    final progress =
-        (configureIndex + 1) /
-            selectedMotions.length;
-
-    return Scaffold(
-      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
-        leading: const BackButton(),
-        title: const Text(
-          'Configure Isokinetic',
-        ),
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding:
-                  const EdgeInsets.all(16),
-              children: [
-                Text(
-                  'Motion ${configureIndex + 1} '
-                  'of ${selectedMotions.length}',
-                  style: TextStyle(
-                    color:
-                        Colors.grey.shade600,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                LinearProgressIndicator(
-                  value: progress,
-                ),
-
-                const SizedBox(height: 20),
-
-                Card(
-                  child: ListTile(
-                    leading:
-                        const CircleAvatar(
-                      child: Icon(
-                        Icons
-                            .accessibility_new,
-                      ),
-                    ),
-                    title: Text(
-                      motion.name,
-                      style:
-                          const TextStyle(
-                        fontWeight:
-                            FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Text(
-                      '${motion.sampleCount} samples',
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-
-                Container(
-                  padding:
-                      const EdgeInsets.all(
-                    12,
-                  ),
-                  decoration:
-                      BoxDecoration(
-                    color: Colors
-                        .teal
-                        .shade50,
-                    borderRadius:
-                        BorderRadius.circular(
-                      12,
-                    ),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(
-                        Icons.speed,
-                        color: Colors.teal,
-                      ),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Playback mode: Passive',
-                          style:
-                              TextStyle(
-                            fontWeight:
-                                FontWeight.w600,
+                            ],
                           ),
                         ),
                       ),
-                    ],
+                    );
+                  },
+                );
+
+      return Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          border: Border.all(color: AppColors.border),
+          boxShadow: AppShadows.card,
+        ),
+        child: Column(
+          mainAxisSize: scrollable ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Row(
+                children: [
+                  IconBadge(icon: Icons.video_library_outlined, size: 40),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Motion Library',
+                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.ink)),
+                        Text('Tap a motion to add it to the test',
+                            style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                      ],
+                    ),
                   ),
-                ),
-
-                const SizedBox(height: 24),
-
-                const Text(
-                  'Sets / Reps / Rest',
-                  style: TextStyle(
-                    fontWeight:
-                        FontWeight.bold,
-                  ),
-                ),
-
-                const SizedBox(height: 10),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller:
-                            setsCtrl,
-                        keyboardType:
-                            TextInputType
-                                .number,
-                        decoration:
-                            const InputDecoration(
-                          labelText: 'Sets',
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(
-                      width: 12,
-                    ),
-
-                    Expanded(
-                      child: TextField(
-                        controller:
-                            repsCtrl,
-                        keyboardType:
-                            TextInputType
-                                .number,
-                        decoration:
-                            const InputDecoration(
-                          labelText:
-                              'Reps/Set',
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(
-                      width: 12,
-                    ),
-
-                    Expanded(
-                      child: TextField(
-                        controller:
-                            restCtrl,
-                        keyboardType:
-                            TextInputType
-                                .number,
-                        decoration:
-                            const InputDecoration(
-                          labelText:
-                              'Rest (s)',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 8),
-
-                Text(
-                  'Rest is applied after each set.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color:
-                        Colors.grey.shade600,
-                  ),
-                ),
-
-                const SizedBox(height: 30),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child:
-                          OutlinedButton(
-                        onPressed:
-                            _backConfig,
-                        child:
-                            const Text(
-                          'Back',
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(
-                      width: 12,
-                    ),
-
-                    Expanded(
-                      child:
-                          ElevatedButton(
-                        onPressed:
-                            _nextConfig,
-                        child: Text(
-                          configureIndex ==
-                                  selectedMotions
-                                          .length -
-                                      1
-                              ? 'Review'
-                              : 'Next',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          const DeviceStatusBar(),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // REVIEW SCREEN
-  // ============================================================
-
-  Widget _buildReview() {
-    return Scaffold(
-      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
-        leading: const BackButton(),
-        title:
-            const Text('Review Sequence'),
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding:
-                const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Playback Order',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight:
-                        FontWeight.bold,
-                  ),
-                ),
-
-                const SizedBox(height: 4),
-
-                Text(
-                  'Drag to change the order.',
-                  style: TextStyle(
-                    color:
-                        Colors.grey.shade600,
-                    fontSize: 12,
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
-                TextField(
-                  controller:
-                      motionRestCtrl,
-                  keyboardType:
-                      TextInputType.number,
-                  decoration:
-                      const InputDecoration(
-                    labelText:
-                        'Rest Between Motions (s)',
-                    helperText:
-                        'Applied once before the next motion.',
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Expanded(
-            child:
-                ReorderableListView.builder(
-              padding:
-                  const EdgeInsets.symmetric(
-                horizontal: 16,
+                ],
               ),
-              itemCount:
-                  orderedConfigs.length,
-              onReorder: _reorder,
-              itemBuilder:
-                  (context, index) {
-                final config =
-                    orderedConfigs[index];
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              child: TextField(
+                onChanged: (v) => setState(() => search = v),
+                decoration: InputDecoration(
+                  hintText: 'Search motions',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  isDense: true,
+                  filled: true,
+                  fillColor: AppColors.surfaceMuted,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            if (scrollable) Expanded(child: list) else list,
+          ],
+        ),
+      );
+    }
 
-                return Card(
-                  key: ValueKey(
-                    config.motion.id,
-                  ),
-                  margin:
-                      const EdgeInsets.only(
-                    bottom: 10,
-                  ),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      child: Text(
-                        '${index + 1}',
+    List<Widget> session() => [
+          const Text('Test plan',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.4)),
+          const SizedBox(height: 2),
+          const Text('Motions run from top to bottom. Tap a motion to set sets, reps and rest; drag to reorder.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+          const SizedBox(height: 14),
+          if (_setup.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: const Column(
+                children: [
+                  IconBadge(icon: Icons.playlist_add_rounded, size: 60),
+                  SizedBox(height: 12),
+                  Text('No motions in this test yet',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: AppColors.ink)),
+                  SizedBox(height: 6),
+                  Text('Tap motions in the library to add them as Motion 1, Motion 2 and so on.',
+                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+                ],
+              ),
+            )
+          else
+            ReorderableListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              itemCount: _setup.length,
+              onReorder: (o, n) => setState(() {
+                if (n > o) n--;
+                _setup.insert(n, _setup.removeAt(o));
+              }),
+              itemBuilder: (context, i) {
+                final e = _setup[i];
+                return Column(
+                  key: e.key,
+                  children: [
+                    SessionMotionTile(
+                      index: i,
+                      name: e.motion.name,
+                      detail: '${e.motion.sampleCount} samples',
+                      icon: Icons.speed_rounded,
+                      settings: e.settings,
+                      countsOnly: true,
+                      expanded: _setupExpanded == e.key,
+                      onToggle: () => setState(() => _setupExpanded = _setupExpanded == e.key ? null : e.key),
+                      onRemove: () => setState(() => _setup.remove(e)),
+                      onChanged: () => setState(() {}),
+                      onApplyToAll: _setup.length > 1
+                          ? () => setState(() {
+                                for (final o in _setup) {
+                                  if (!identical(o, e)) o.settings.applyFrom(e.settings);
+                                }
+                              })
+                          : null,
+                      dragHandle: ReorderableDragStartListener(
+                        index: i,
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(Icons.drag_indicator_rounded, color: AppColors.faint),
+                        ),
                       ),
                     ),
-                    title: Text(
-                      config.motion.name,
-                      style:
-                          const TextStyle(
-                        fontWeight:
-                            FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Text(
-                      'Passive • '
-                      '${config.sets} sets • '
-                      '${config.reps} reps • '
-                      '${config.restSeconds}s set rest',
-                    ),
-                    trailing:
-                        ReorderableDragStartListener(
-                      index: index,
-                      child:
-                          const Icon(
-                        Icons
-                            .drag_handle,
-                      ),
-                    ),
-                  ),
+                    if (i < _setup.length - 1)
+                      RestBetweenConnector(
+                        seconds: e.settings.restAfterSeconds,
+                        onChanged: (v) => setState(() => e.settings.restAfterSeconds = v),
+                      )
+                    else
+                      const SizedBox(height: 8),
+                  ],
                 );
               },
             ),
-          ),
+        ];
 
-          Padding(
-            padding:
-                const EdgeInsets.all(16),
-            child: SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed:
-                    _startTest,
-                icon: const Icon(
-                  Icons.play_arrow,
-                ),
-                label:
-                    const Text(
-                  'Start Isokinetic Test',
-                ),
-              ),
-            ),
-          ),
+    int totalReps = 0, totalRest = 0;
+    for (var i = 0; i < _setup.length; i++) {
+      final st = _setup[i].settings;
+      totalReps += st.sets * st.reps;
+      totalRest += st.setRestTotal + (i < _setup.length - 1 ? st.restAfterSeconds : 0);
+    }
 
-          const DeviceStatusBar(),
-        ],
-      ),
+    final body = Column(
+      children: [
+        Expanded(
+          child: LayoutBuilder(builder: (context, c) {
+            if (c.maxWidth >= 900) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: c.maxWidth >= 1200 ? 380 : 330,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 18, 0, 18),
+                      child: library(scrollable: true),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+                      children: session(),
+                    ),
+                  ),
+                ],
+              );
+            }
+            return ListView(
+              padding: const EdgeInsets.all(14),
+              children: [library(scrollable: false), const SizedBox(height: 18), ...session()],
+            );
+          }),
+        ),
+        SessionActionBar(
+          motionCount: _setup.length,
+          totalReps: totalReps,
+          totalRestSeconds: totalRest,
+          startLabel: 'Start Isokinetic Test',
+          onStart: _setup.isEmpty ? null : _startFromSetup,
+        ),
+        if (!widget.embedded) const DeviceStatusBar(),
+      ],
+    );
+
+    if (widget.embedded) return body;
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: widget.embedded ? null : AppBar(flexibleSpace: const AppBarGradient(), title: const Text('Isokinetic Test')),
+      body: body,
     );
   }
 
@@ -1369,7 +976,7 @@ class _IsokineticTestScreenState
         orderedConfigs[currentMotionIndex];
 
     return Scaffold(
-      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
+      appBar: widget.embedded ? null : AppBar(flexibleSpace: const AppBarGradient(), 
         automaticallyImplyLeading:
             false,
         title:
@@ -1750,11 +1357,7 @@ class _IsokineticTestScreenState
                           height: 44,
                           child:
                               ElevatedButton(
-                            onPressed: () {
-                              Navigator.of(
-                                context,
-                              ).pop();
-                            },
+                            onPressed: _leavePlaying,
                             child:
                                 const Text(
                               'OK',
@@ -1857,10 +1460,15 @@ class IsokineticMotionConfig {
   final int reps;
   final int restSeconds;
 
+  /// Rest after this motion before the next one. Null uses the old
+  /// session-wide value.
+  final int? restAfterMotionSeconds;
+
   const IsokineticMotionConfig({
     required this.motion,
     required this.sets,
     required this.reps,
     required this.restSeconds,
+    this.restAfterMotionSeconds,
   });
 }

@@ -22,7 +22,10 @@ import '../widgets/live_line_chart.dart';
 ///   LC2 -> Z
 ///   LC3 -> Y
 class ElasticTestScreen extends StatefulWidget {
-  const ElasticTestScreen({super.key});
+  /// True when shown inside the Strength Test page (no own app bar).
+  final bool embedded;
+
+  const ElasticTestScreen({super.key, this.embedded = false});
 
   @override
   State<ElasticTestScreen> createState() => _ElasticTestScreenState();
@@ -215,7 +218,7 @@ class _ElasticTestScreenState extends State<ElasticTestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
+      appBar: widget.embedded ? null : AppBar(flexibleSpace: const AppBarGradient(), 
         title: const Text('Elastic Test'),
       ),
       body: ListView(

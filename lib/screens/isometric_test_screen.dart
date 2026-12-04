@@ -13,7 +13,10 @@ import '../widgets/live_line_chart.dart';
 /// plus one combined graph, and stops the stream (STRENGTH_STOP) when
 /// the user leaves.
 class IsometricTestScreen extends StatefulWidget {
-  const IsometricTestScreen({super.key});
+  /// True when shown inside the Strength Test page (no own app bar).
+  final bool embedded;
+
+  const IsometricTestScreen({super.key, this.embedded = false});
 
   @override
   State<IsometricTestScreen> createState() => _IsometricTestScreenState();
@@ -68,7 +71,7 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
   void dispose() {
     _sub?.cancel();
     // Best-effort stop; the screen is closing either way.
-    unawaited(BleLink.instance.stopStrengthTest());
+    unawaited(BleLink.instance.stopStrengthTest().catchError((_) {}));
     super.dispose();
   }
 
@@ -77,7 +80,7 @@ class _IsometricTestScreenState extends State<IsometricTestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(flexibleSpace: const AppBarGradient(), 
+      appBar: widget.embedded ? null : AppBar(flexibleSpace: const AppBarGradient(), 
         title: const Text('Isometric Test'),
       ),
       body: _starting

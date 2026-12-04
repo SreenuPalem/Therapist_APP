@@ -123,12 +123,17 @@ class MotionConfigEditor extends StatefulWidget {
   final bool enabled;
   final VoidCallback? onApplyToAll;
 
+  /// Only sets, reps and rest between sets (for tests where the robot's
+  /// mode and speed are fixed, such as Isokinetic).
+  final bool countsOnly;
+
   const MotionConfigEditor({
     super.key,
     required this.settings,
     required this.onChanged,
     this.enabled = true,
     this.onApplyToAll,
+    this.countsOnly = false,
   });
 
   @override
@@ -239,6 +244,24 @@ class _MotionConfigEditorState extends State<MotionConfigEditor> {
         ),
       );
 
+      if (widget.countsOnly) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            counts,
+            if (widget.onApplyToAll != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: widget.enabled ? widget.onApplyToAll : null,
+                  icon: const Icon(Icons.copy_all_rounded, size: 18),
+                  label: const Text('Use these settings for all motions'),
+                ),
+              ),
+          ],
+        );
+      }
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -290,7 +313,7 @@ class _MotionConfigEditorState extends State<MotionConfigEditor> {
           style: const TextStyle(
             fontSize: 10.5,
             letterSpacing: 0.6,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             color: AppColors.muted,
           ),
         ),
@@ -351,7 +374,7 @@ class _MotionConfigEditorState extends State<MotionConfigEditor> {
               'M${m + 1}',
               style: const TextStyle(
                 color: AppColors.primary,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -423,7 +446,7 @@ class _ModePicker extends StatelessWidget {
                       m.label,
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: m == value ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight: m == value ? FontWeight.w700 : FontWeight.w600,
                         color: m == value ? AppColors.ink : AppColors.inkSoft,
                       ),
                     ),
@@ -474,7 +497,7 @@ class _SpeedSlider extends StatelessWidget {
                 '${value.toStringAsFixed(2)}x',
                 style: const TextStyle(
                   fontSize: 18,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: AppColors.ink,
                 ),
               ),
@@ -644,7 +667,7 @@ class NumberStepper extends StatelessWidget {
                     suffix == 's' ? formatDuration(value) : '$value',
                     style: TextStyle(
                       fontSize: dense ? 14 : 16,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: AppColors.ink,
                     ),
                   ),
@@ -679,6 +702,7 @@ class SessionMotionTile extends StatelessWidget {
   final VoidCallback? onApplyToAll;
   final Widget? dragHandle;
   final List<Widget> extraActions;
+  final bool countsOnly;
 
   const SessionMotionTile({
     super.key,
@@ -697,11 +721,12 @@ class SessionMotionTile extends StatelessWidget {
     this.onApplyToAll,
     this.dragHandle,
     this.extraActions = const [],
+    this.countsOnly = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final error = settings.validate();
+    final error = countsOnly ? null : settings.validate();
     final accent = running
         ? AppColors.success
         : expanded
@@ -729,12 +754,11 @@ class SessionMotionTile extends StatelessWidget {
                     height: 40,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      gradient: done || running ? null : AppColors.buttonGradient,
                       color: done
                           ? AppColors.successSoft
                           : running
                               ? AppColors.success
-                              : null,
+                              : AppColors.primary,
                       borderRadius: BorderRadius.circular(AppRadii.md),
                     ),
                     child: done
@@ -743,7 +767,7 @@ class SessionMotionTile extends StatelessWidget {
                             '${index + 1}',
                             style: const TextStyle(
                               color: Colors.white,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               fontSize: 16,
                             ),
                           ),
@@ -760,7 +784,7 @@ class SessionMotionTile extends StatelessWidget {
                               style: const TextStyle(
                                 fontSize: 10.5,
                                 letterSpacing: 0.7,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: AppColors.primary,
                               ),
                             ),
@@ -785,7 +809,7 @@ class SessionMotionTile extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                   fontSize: 15.5,
                                   color: AppColors.ink,
                                 ),
@@ -802,17 +826,19 @@ class SessionMotionTile extends StatelessWidget {
                           spacing: 6,
                           runSpacing: 4,
                           children: [
-                            _Tag(
-                              text: settings.mode.label,
-                              color: modeColor(settings.mode),
-                              icon: modeIcon(settings.mode),
-                            ),
+                            if (!countsOnly)
+                              _Tag(
+                                text: settings.mode.label,
+                                color: modeColor(settings.mode),
+                                icon: modeIcon(settings.mode),
+                              ),
                             _Tag(
                               text: '${settings.sets} ${settings.sets == 1 ? 'set' : 'sets'} × '
                                   '${settings.reps} ${settings.reps == 1 ? 'rep' : 'reps'}',
                               color: AppColors.inkSoft,
                             ),
-                            _Tag(text: '${settings.speed.toStringAsFixed(2)}x speed', color: AppColors.inkSoft),
+                            if (!countsOnly)
+                              _Tag(text: '${settings.speed.toStringAsFixed(2)}x speed', color: AppColors.inkSoft),
                             if (settings.setRestSeconds > 0)
                               _Tag(
                                 text: '${formatDuration(settings.setRestSeconds)} between sets',
@@ -864,6 +890,7 @@ class SessionMotionTile extends StatelessWidget {
                       onChanged: onChanged,
                       enabled: enabled,
                       onApplyToAll: onApplyToAll,
+                      countsOnly: countsOnly,
                     ),
                 ],
               ),
@@ -995,7 +1022,7 @@ class SessionActionBar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(value,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.ink)),
               Text(label, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
             ],
           ),
@@ -1025,8 +1052,7 @@ class SessionActionBar extends StatelessWidget {
                 )
               : DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: onStart == null ? null : AppColors.buttonGradient,
-                    color: onStart == null ? AppColors.border : null,
+                    color: onStart == null ? AppColors.border : AppColors.primary,
                     borderRadius: BorderRadius.circular(AppRadii.md),
                     boxShadow: onStart == null ? null : AppShadows.raised,
                   ),
@@ -1039,7 +1065,7 @@ class SessionActionBar extends StatelessWidget {
                       disabledBackgroundColor: Colors.transparent,
                       shadowColor: Colors.transparent,
                       minimumSize: const Size(200, 54),
-                      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w800, fontSize: 15.5),
+                      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700, fontSize: 15.5),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
                     ),
                   ),

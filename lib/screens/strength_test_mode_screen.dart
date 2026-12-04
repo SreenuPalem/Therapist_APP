@@ -1,58 +1,174 @@
 import 'package:flutter/material.dart';
 
+import '../services/ble_link.dart';
+import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
-import '../widgets/menu_card.dart';
-import 'isometric_test_screen.dart';
-import 'isokinetic_test_screen.dart';
 import 'elastic_test_screen.dart';
+import 'isokinetic_test_screen.dart';
+import 'isometric_test_screen.dart';
 
-class StrengthTestModeScreen extends StatelessWidget {
+enum _StrengthTest { isometric, isokinetic, elastic }
+
+/// Strength Test on one page: pick the test type at the top and the test
+/// runs right below it, without opening another page.
+///
+/// Only the selected test is built, so switching type disposes the previous
+/// one, which stops it on the device exactly as leaving its page used to.
+class StrengthTestModeScreen extends StatefulWidget {
   const StrengthTestModeScreen({super.key});
 
   @override
+  State<StrengthTestModeScreen> createState() => _StrengthTestModeScreenState();
+}
+
+class _StrengthTestModeScreenState extends State<StrengthTestModeScreen> {
+  _StrengthTest? _selected;
+
+  static const _info = {
+    _StrengthTest.isometric: (
+      'Isometric',
+      'Motors stay still, force measured at a fixed position',
+      Icons.fitness_center_rounded,
+      Color(0xFF7C5CDB),
+    ),
+    _StrengthTest.isokinetic: (
+      'Isokinetic',
+      'Constant-speed resistance along recorded motions',
+      Icons.speed_rounded,
+      AppColors.mint,
+    ),
+    _StrengthTest.elastic: (
+      'Elastic',
+      'Motors stay still, force plotted as X / Y / Z',
+      Icons.timeline_rounded,
+      AppColors.primary,
+    ),
+  };
+
+  Widget _typeCard(_StrengthTest t, {required bool compact}) {
+    final (title, subtitle, icon, color) = _info[t]!;
+    final selected = _selected == t;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.lg),
+        onTap: selected ? null : () => setState(() => _selected = t),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: EdgeInsets.all(compact ? 10 : 14),
+          decoration: BoxDecoration(
+            color: selected ? color.withOpacity(0.08) : Colors.white,
+            borderRadius: BorderRadius.circular(AppRadii.lg),
+            border: Border.all(color: selected ? color : AppColors.border, width: selected ? 1.6 : 1),
+            boxShadow: selected ? AppShadows.raised : AppShadows.card,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: compact ? 36 : 46,
+                height: compact ? 36 : 46,
+                decoration: BoxDecoration(
+                  color: selected ? color : color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                ),
+                child: Icon(icon, color: selected ? Colors.white : color, size: compact ? 20 : 24),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink)),
+                    if (!compact)
+                      Text(subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5, color: AppColors.muted, height: 1.3)),
+                  ],
+                ),
+              ),
+              if (selected) Icon(Icons.check_circle_rounded, color: color, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body() {
+    switch (_selected) {
+      case _StrengthTest.isometric:
+        return const IsometricTestScreen(key: ValueKey('iso'), embedded: true);
+      case _StrengthTest.isokinetic:
+        return const IsokineticTestScreen(key: ValueKey('isok'), embedded: true);
+      case _StrengthTest.elastic:
+        return const ElasticTestScreen(key: ValueKey('ela'), embedded: true);
+      case null:
+        return const Center(
+          child: Padding(
+            padding: EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconBadge(icon: Icons.fitness_center_rounded, size: 72),
+                SizedBox(height: 16),
+                Text('Choose a test above to begin',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: AppColors.ink)),
+                SizedBox(height: 6),
+                Text('The test opens right here. Live force is charted in real time.',
+                    textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+              ],
+            ),
+          ),
+        );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final connected = BleLink.instance.isConnected;
     return Scaffold(
-      appBar: AppBar(flexibleSpace: const AppBarGradient(), title: const Text('Strength Test')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        flexibleSpace: const AppBarGradient(),
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Strength Test', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
+            Text('Pick a test and run it on this page',
+                style: TextStyle(fontSize: 11.5, color: AppColors.muted, fontWeight: FontWeight.normal)),
+          ],
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: Center(
+              child: StatusPill(
+                label: connected ? 'Connected' : 'Disconnected',
+                color: connected ? AppColors.success : AppColors.danger,
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: Column(
         children: [
-          const BrandHero(
-            eyebrow: 'Strength Test',
-            title: 'Measure patient strength',
-            subtitle: 'Choose a test mode to begin. Live force is charted in real time.',
-            icon: Icons.fitness_center_rounded,
-          ),
-          const SizedBox(height: 26),
-          const SectionLabel('Choose a test mode'),
-          MenuCard(
-            icon: Icons.fitness_center,
-            title: 'Isometric',
-            subtitle: 'Motors stay static — measure force at a fixed position',
-            color: Colors.deepPurple,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const IsometricTestScreen()),
-            ),
-          ),
-          const SizedBox(height: 14),
-          MenuCard(
-            icon: Icons.speed,
-            title: 'Isokinetic',
-            subtitle: 'Constant-speed resistance testing',
-            color: Colors.teal,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const IsokineticTestScreen()),
-            ),
-          ),
-          const SizedBox(height: 14),
-          MenuCard(
-            icon: Icons.timeline,
-            title: 'Elastic',
-            subtitle: 'Motors stay static — force plotted as X / Y / Z',
-            color: Colors.indigo,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ElasticTestScreen()),
-            ),
-          ),
+          LayoutBuilder(builder: (context, c) {
+            final compact = c.maxWidth < 700;
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+              child: Row(
+                children: [
+                  _typeCard(_StrengthTest.isometric, compact: compact),
+                  const SizedBox(width: 10),
+                  _typeCard(_StrengthTest.isokinetic, compact: compact),
+                  const SizedBox(width: 10),
+                  _typeCard(_StrengthTest.elastic, compact: compact),
+                ],
+              ),
+            );
+          }),
+          Expanded(child: _body()),
         ],
       ),
     );

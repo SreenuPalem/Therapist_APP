@@ -221,7 +221,7 @@ class _PlayMotionListScreenState extends State<PlayMotionListScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Play Motion',
-                style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.w800)),
+                style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.w700)),
             Text(
               'Build the session, configure each motion and start — all on one page',
               style: TextStyle(fontSize: 11.5, color: AppColors.muted, fontWeight: FontWeight.normal),
@@ -304,7 +304,7 @@ class _PlayMotionListScreenState extends State<PlayMotionListScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('Motion Library',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.ink)),
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.ink)),
                 Text('${_motions.length} recorded • tap to add',
                     style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
               ],
@@ -459,7 +459,7 @@ class _PlayMotionListScreenState extends State<PlayMotionListScreen> {
                     borderRadius: BorderRadius.circular(AppRadii.pill),
                   ),
                   child: Text(count == 1 ? 'Added' : 'Added ×$count',
-                      style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                      style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
                 ),
               IconButton(
                 tooltip: 'Add to session',
@@ -502,7 +502,7 @@ class _PlayMotionListScreenState extends State<PlayMotionListScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Session plan',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.4)),
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.ink, letterSpacing: -0.4)),
                 SizedBox(height: 2),
                 Text('Motions play from top to bottom. Tap a motion to configure it, drag the handle on the right to reorder.',
                     style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
@@ -535,7 +535,7 @@ class _PlayMotionListScreenState extends State<PlayMotionListScreen> {
           IconBadge(icon: Icons.playlist_add_rounded, color: AppColors.primary, size: 64),
           SizedBox(height: 14),
           Text('No motions in this session yet',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.ink)),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.ink)),
           SizedBox(height: 6),
           Text(
             'Tap motions in the library to add them as Motion 1, Motion 2 and so on.\n'

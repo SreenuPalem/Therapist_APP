@@ -481,7 +481,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadii.md),
                 ),
-                textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                textStyle: const TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w800),
               ),
             ),
           ),
