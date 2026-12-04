@@ -7,14 +7,11 @@ import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
 import 'bluetooth_screen.dart';
 import 'clear_data_screen.dart';
-import 'login_screen.dart';
 import 'patients_screen.dart';
 
-enum _Section { home, patients, analytics }
-
-/// The main screen after sign-in. A side menu (Home, Patients, Analytics,
-/// Device, Settings) stays on the left and the content changes in place, so
-/// Patient Management and Analytics never open as separate screens.
+/// The main screen after sign-in: greeting, Start Therapy, shortcuts and
+/// recent patients. Patient Management and Analytics slide in as a side
+/// panel over this screen instead of opening new pages.
 class HomeScreen extends StatefulWidget {
   final String therapistName;
   final String selectedSystem;
@@ -30,19 +27,34 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  _Section _section = _Section.home;
-
-  /// The patient shown in Patients and Analytics, kept when switching.
+  /// The patient last shown in the panel, kept for the next time it opens.
   String? _patientId;
 
-  /// Changes each time a section is opened, so its data is read again.
-  int _visit = 0;
-
-  void _go(_Section s, {String? patientId}) {
-    setState(() {
-      _section = s;
-      if (patientId != null) _patientId = patientId;
-      _visit++;
+  void _openPanel(PatientsView view, {String? patientId}) {
+    if (patientId != null) _patientId = patientId;
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: const Color(0x660B1B33),
+      transitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (ctx, _, __) => _PatientsPanel(
+        therapistName: widget.therapistName,
+        selectedSystem: widget.selectedSystem,
+        view: view,
+        patientId: _patientId,
+        onPatientChanged: (id) => _patientId = id,
+      ),
+      transitionBuilder: (ctx, anim, _, child) {
+        final curved =
+            CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        return SlideTransition(
+          position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(curved),
+          child: child,
+        );
+      },
+    ).then((_) {
+      if (mounted) setState(() {}); // refresh recent patients
     });
   }
 
@@ -55,62 +67,78 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openSettings() => showTherabotSettings(context, widget.therapistName, widget.selectedSystem);
 
-  void _signOut() {
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (_) => false,
+  @override
+  Widget build(BuildContext context) {
+    return _HomeContent(
+      therapistName: widget.therapistName,
+      selectedSystem: widget.selectedSystem,
+      onOpen: _openPanel,
+      onDevice: _openDevice,
+      onSettings: _openSettings,
     );
   }
+}
+
+/// Side panel that slides in from the right over Home with the patient list
+/// (search, tabs) and the selected patient's details or analytics.
+class _PatientsPanel extends StatefulWidget {
+  final String therapistName;
+  final String selectedSystem;
+  final PatientsView view;
+  final String? patientId;
+  final ValueChanged<String?> onPatientChanged;
+
+  const _PatientsPanel({
+    required this.therapistName,
+    required this.selectedSystem,
+    required this.view,
+    required this.patientId,
+    required this.onPatientChanged,
+  });
+
+  @override
+  State<_PatientsPanel> createState() => _PatientsPanelState();
+}
+
+class _PatientsPanelState extends State<_PatientsPanel> {
+  late PatientsView _view = widget.view;
+  late String? _patientId = widget.patientId;
 
   @override
   Widget build(BuildContext context) {
-    final Widget content = switch (_section) {
-      _Section.home => _HomeContent(
-          therapistName: widget.therapistName,
-          selectedSystem: widget.selectedSystem,
-          onOpen: (view, {patientId}) => _go(
-            view == PatientsView.analytics ? _Section.analytics : _Section.patients,
-            patientId: patientId,
+    final size = MediaQuery.sizeOf(context);
+    // Leave a strip of Home visible on the left so it reads as a panel.
+    final width = size.width >= 1000 ? size.width - 140 : size.width - 36;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: SizedBox(
+        width: width,
+        height: size.height,
+        child: ClipRRect(
+          borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+          child: Material(
+            color: AppColors.background,
+            elevation: 24,
+            child: PatientsScreen(
+              key: ValueKey(_view),
+              therapistName: widget.therapistName,
+              selectedSystem: widget.selectedSystem,
+              view: _view,
+              initialPatientId: _patientId,
+              embedded: true,
+              onClose: () => Navigator.of(context).pop(),
+              onSwitchView: (v) => setState(() => _view = v),
+              onPatientChanged: (id) {
+                _patientId = id;
+                widget.onPatientChanged(id);
+              },
+              onOpenAnalytics: (id) => setState(() {
+                _patientId = id;
+                widget.onPatientChanged(id);
+                _view = PatientsView.analytics;
+              }),
+            ),
           ),
-          onDevice: _openDevice,
-          onSettings: _openSettings,
-        ),
-      _Section.patients || _Section.analytics => PatientsScreen(
-          key: ValueKey('$_section-$_visit'),
-          therapistName: widget.therapistName,
-          selectedSystem: widget.selectedSystem,
-          view: _section == _Section.analytics ? PatientsView.analytics : PatientsView.management,
-          initialPatientId: _patientId,
-          embedded: true,
-          onPatientChanged: (id) => _patientId = id,
-          onOpenAnalytics: (id) => _go(_Section.analytics, patientId: id),
-        ),
-    };
-    return PopScope(
-      // The Android back button returns to Home first.
-      canPop: _section == _Section.home,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _go(_Section.home);
-      },
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        body: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _SideMenu(
-              section: _section,
-              onSelect: (s) => _go(s),
-              onDevice: _openDevice,
-              onSettings: _openSettings,
-              onSignOut: _signOut,
-            ),
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: KeyedSubtree(key: ValueKey(_section), child: content),
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -130,113 +158,6 @@ void showTherabotSettings(BuildContext context, String therapistName, String sys
       },
     ),
   );
-}
-
-/// Slim side menu that stays on screen while the content changes.
-class _SideMenu extends StatelessWidget {
-  final _Section section;
-  final ValueChanged<_Section> onSelect;
-  final VoidCallback onDevice;
-  final VoidCallback onSettings;
-  final VoidCallback onSignOut;
-
-  const _SideMenu({
-    required this.section,
-    required this.onSelect,
-    required this.onDevice,
-    required this.onSettings,
-    required this.onSignOut,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 92,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(right: BorderSide(color: Color(0xFFE6EDF5))),
-      ),
-      child: SafeArea(
-        right: false,
-        child: LayoutBuilder(builder: (context, c) {
-          return SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: c.maxHeight),
-              child: IntrinsicHeight(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 18),
-                    Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 22),
-                      width: 48,
-                      height: 48,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xFF3B9BF5), Color(0xFF14B8A6)],
-                        ),
-                      ),
-                      child: const Text('T',
-                          style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
-                    ),
-                    const SizedBox(height: 22),
-                    _item(
-                        Icons.home_rounded, 'Home', section == _Section.home, () => onSelect(_Section.home)),
-                    _item(Icons.groups_rounded, 'Patients', section == _Section.patients,
-                        () => onSelect(_Section.patients)),
-                    _item(Icons.insights_rounded, 'Analytics', section == _Section.analytics,
-                        () => onSelect(_Section.analytics)),
-                    _item(Icons.bluetooth_searching_rounded, 'Device', false, onDevice),
-                    _item(Icons.settings_outlined, 'Settings', false, onSettings),
-                    const Spacer(),
-                    _item(Icons.logout_rounded, 'Sign out', false, onSignOut),
-                    const SizedBox(height: 12),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-
-  Widget _item(IconData icon, String label, bool active, VoidCallback onTap) {
-    final color = active ? AppColors.primary : AppColors.muted;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      child: Material(
-        color: active ? AppColors.primarySoft : Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: color, size: 26),
-                const SizedBox(height: 4),
-                Text(label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                        color: color)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 typedef _OpenPatients = void Function(PatientsView view, {String? patientId});

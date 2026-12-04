@@ -37,6 +37,12 @@ class PatientsScreen extends StatefulWidget {
   /// Opens Analytics for a patient in place instead of a new screen.
   final ValueChanged<String>? onOpenAnalytics;
 
+  /// Shows a close button in the header (used by the side panel).
+  final VoidCallback? onClose;
+
+  /// Shows a Patients / Analytics switch in the header.
+  final ValueChanged<PatientsView>? onSwitchView;
+
   const PatientsScreen({
     super.key,
     this.therapistName = 'Therapist',
@@ -46,6 +52,8 @@ class PatientsScreen extends StatefulWidget {
     this.embedded = false,
     this.onPatientChanged,
     this.onOpenAnalytics,
+    this.onClose,
+    this.onSwitchView,
   });
 
   @override
@@ -450,6 +458,10 @@ class _PatientsScreenState extends State<PatientsScreen> {
             const SizedBox(width: 14),
           ],
           if (!widget.embedded) const TherabotBrand(logoHeight: 24),
+          if (widget.onClose != null) ...[
+            _roundIcon(Icons.close_rounded, 'Close', widget.onClose!),
+            const SizedBox(width: 14),
+          ],
           if (wide || widget.embedded) ...[
             if (!widget.embedded) const SizedBox(width: 22),
             Expanded(
@@ -469,6 +481,21 @@ class _PatientsScreenState extends State<PatientsScreen> {
             ),
           ],
           if (!(wide || widget.embedded)) const Spacer(),
+          if (widget.onSwitchView != null) ...[
+            SizedBox(
+              width: 250,
+              child: _Segmented<PatientsView>(
+                value: widget.view,
+                items: const {
+                  PatientsView.management: 'Patients',
+                  PatientsView.analytics: 'Analytics',
+                },
+                onChanged: (v) {
+                  if (v != widget.view) widget.onSwitchView!(v);
+                },
+              ),
+            ),
+          ] else
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
