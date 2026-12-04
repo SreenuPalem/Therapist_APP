@@ -1540,6 +1540,10 @@ class _TrajectoryModeScreenState extends State<TrajectoryModeScreen> {
         final last = i == _session.length - 1;
         if (!last && st.restAfterSeconds > 0 && !_sessionStopRequested) {
           await _restBetweenMotions(st.restAfterSeconds, i + 1);
+        } else if (!last) {
+          // The ESP sends TRAJ_ALL_COMPLETE the moment the Mega reports
+          // TRAJ_DONE. Give the Mega a moment before the next TRAJ_BEGIN.
+          await Future<void>.delayed(const Duration(milliseconds: 800));
         }
       }
       if (!mounted) return;
