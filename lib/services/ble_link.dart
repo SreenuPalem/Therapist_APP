@@ -625,6 +625,88 @@ class BleLink {
     _freeModeActive = true;
   }
 
+  // ============================================================
+  // ASSISTED GAME MODE (under Free Mode)
+  // AGAME_BEGIN,<M1F>,<M1B>,<M2F>,<M2B>,<M3F>,<M3B>,<assist%>,<speed>,<follow>
+  // AGAME_POINT,x,y,z (cm) ... AGAME_END. Point 1 is the start position,
+  // the rest are targets. The Mega runs the force-trigger state machine
+  // and reports AGAME_STATE / AGAME_ASSIST_DONE / AGAME_TARGET_REACHED /
+  // AGAME_DONE lines (listen to [lines]).
+  // ============================================================
+  Future<void> startAssistedGame({
+    required List<double> directionalThresholds,
+    required List<List<double>> pointsCm,
+    double assistPercent = 20,
+    double speedFactor = 1.0,
+    bool followBetweenAssists = true,
+  }) async {
+    if (pointsCm.length < 2 || pointsCm.length > 20) {
+      throw ArgumentError('Assisted Game needs 2 to 20 points (start + targets).');
+    }
+    if (directionalThresholds.length != 6 ||
+        directionalThresholds.any((v) => !v.isFinite || v <= 0 || v > 50)) {
+      throw ArgumentError('Assisted Game needs six thresholds between 0 and 50 kg.');
+    }
+    if (!assistPercent.isFinite || assistPercent < 1 || assistPercent > 100) {
+      throw ArgumentError('Assistance per trigger must be 1 to 100 %.');
+    }
+    if (!speedFactor.isFinite || speedFactor < 0.5 || speedFactor > 2.0) {
+      throw ArgumentError('Assist speed must be between 0.5 and 2.0.');
+    }
+
+    final begin = await sendAndWait(
+      'AGAME_BEGIN,' +
+          directionalThresholds.map((v) => v.toStringAsFixed(2)).join(',') +
+          ',${assistPercent.toStringAsFixed(1)}'
+              ',${speedFactor.toStringAsFixed(2)}'
+              ',${followBetweenAssists ? 1 : 0}',
+      (l) => l == 'AGAME_READY' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+    if (begin.startsWith('ERR:')) throw Exception('Assisted Game rejected: $begin');
+
+    for (var i = 0; i < pointsCm.length; i++) {
+      final p = pointsCm[i];
+      final ok = await sendAndWait(
+        'AGAME_POINT,${p[0].toStringAsFixed(2)},${p[1].toStringAsFixed(2)},${p[2].toStringAsFixed(2)}',
+        (l) => l.startsWith('AGAME_POINT_OK') || l.startsWith('ERR:'),
+        timeout: const Duration(seconds: 5),
+      );
+      if (ok.startsWith('ERR:')) {
+        throw Exception('Point ${i + 1} (${p.map((v) => v.toStringAsFixed(1)).join(', ')}) rejected: $ok');
+      }
+    }
+
+    final end = await sendAndWait(
+      'AGAME_END',
+      (l) => l == 'AGAME_STARTED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+    if (end.startsWith('ERR:')) throw Exception('Assisted Game start failed: $end');
+    _freeModeActive = true;
+  }
+
+  /// Sends a new live target (for a game later). The robot assists from
+  /// where it is now toward this point.
+  Future<void> setAssistedGameTarget(List<double> xyzCm) async {
+    final line = await sendAndWait(
+      'AGAME_TARGET,${xyzCm[0].toStringAsFixed(2)},${xyzCm[1].toStringAsFixed(2)},${xyzCm[2].toStringAsFixed(2)}',
+      (l) => l == 'AGAME_TARGET_OK' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 5),
+    );
+    if (line.startsWith('ERR:')) throw Exception('Target rejected: $line');
+  }
+
+  Future<void> stopAssistedGame() async {
+    final line = await sendAndWait(
+      'AGAME_STOP',
+      (l) => l == 'AGAME_STOPPED' || l.startsWith('ERR:'),
+      timeout: const Duration(seconds: 8),
+    );
+    if (line.startsWith('ERR:')) throw Exception('Assisted Game stop failed: $line');
+    _freeModeActive = false;
+  }
+
   /// Converts recorded motor positions (steps) to Cartesian XYZ in cm.
   /// Mirrors getFreeXYZ() on the Mega, which MFREE_POINT expects as input.
   static List<double> motorStepsToXyzCm(int p1, int p2, int p3) {

@@ -46,7 +46,8 @@ class FreeModePreset {
 class FreeModeScreen extends StatefulWidget {
   final String patientName;
 
-  /// 'free', 'restricted' or 'motion' (Play in Motion) to preselect a mode.
+  /// 'free', 'restricted', 'motion' (Play in Motion) or 'assist'
+  /// (Assisted Game) to preselect a mode.
   final String? initialMode;
 
   /// When true (session cart), Continue after homing closes this page
@@ -107,6 +108,27 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
 
   bool _restricted = false;
   bool _motionFree = false;
+
+  // ---------------- Assisted Game Mode ----------------
+  // Point 1 = start position, the rest are targets (X, Y, Z in cm).
+  // The Mega assists [_assistPercent] % of the REMAINING distance each
+  // time the patient's force crosses a threshold toward the target.
+  bool _assistGame = false;
+  final List<List<TextEditingController>> _agPoints = [
+    for (final p in const [[30.0, 0.0, 0.0], [50.0, 20.0, 0.0]])
+      [for (final v in p) TextEditingController(text: v.toStringAsFixed(1))],
+  ];
+  double _assistPercent = 20;
+  bool _agFollow = true;
+  StreamSubscription<String>? _agLineSub;
+  String _agState = '';
+  int _agTarget = 0;
+  int _agTargets = 0;
+  double? _agRemainingMm;
+  double? _agStartMm;
+  int _agAssists = 0;
+  int _agTotalAssists = 0;
+  bool _agDone = false;
   // Play in Motion follows a saved trajectory (points already in XYZ cm).
   List<SavedTrajectory> _savedPaths = [];
   SavedTrajectory? _selectedPath;
@@ -138,6 +160,8 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
     super.initState();
     _restricted = widget.initialMode == 'restricted';
     _motionFree = widget.initialMode == 'motion';
+    _assistGame = widget.initialMode == 'assist';
+    _agLineSub = BleLink.instance.lines.listen(_onAgameLine);
     final p = widget.preset;
     if (p != null) {
       _restricted = p.mode == 'restricted';
@@ -189,6 +213,119 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
   }
 
   // ------------------------------------------------------------
+  // Assisted Game Mode
+  // ------------------------------------------------------------
+
+  void _onAgameLine(String line) {
+    if (!mounted || !line.startsWith('AGAME_')) return;
+    final parts = line.split(',');
+    setState(() {
+      if (parts[0] == 'AGAME_STATE' && parts.length >= 6) {
+        final target = int.tryParse(parts[2]) ?? _agTarget;
+        if (target != _agTarget) _agStartMm = null;
+        _agState = parts[1];
+        _agTarget = target;
+        _agTargets = int.tryParse(parts[3]) ?? _agTargets;
+        _agRemainingMm = double.tryParse(parts[4]);
+        _agAssists = int.tryParse(parts[5]) ?? _agAssists;
+        if (_agState != 'POSITIONING' && _agStartMm == null) _agStartMm = _agRemainingMm;
+        if (_agState != 'DONE') _agDone = false;
+      } else if (parts[0] == 'AGAME_ASSIST_DONE') {
+        _agTotalAssists++;
+      } else if (parts[0] == 'AGAME_DONE') {
+        _agDone = true;
+      } else if (parts[0] == 'AGAME_LIMIT') {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('A motor limit stopped the assistance. The robot is holding.')));
+      }
+    });
+  }
+
+  /// Points as [x, y, z] in cm, or null with a message if a field is not a number.
+  List<List<double>>? _readAgPoints() {
+    final out = <List<double>>[];
+    for (var i = 0; i < _agPoints.length; i++) {
+      final v = _agPoints[i].map((c) => double.tryParse(c.text.trim())).toList();
+      if (v.any((e) => e == null || !e.isFinite)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Point ${i + 1}: enter numbers for X, Y and Z.')));
+        return null;
+      }
+      if (v[0]! < 0 || v[2]!.abs() > 30) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Point ${i + 1}: X must be 0 or more and Z between -30 and 30 cm.')));
+        return null;
+      }
+      out.add(v.cast<double>());
+    }
+    return out;
+  }
+
+  Future<void> _startAssistGame() async {
+    final thresholds = _readThresholds();
+    if (thresholds == null || thresholds.any((v) => v > 50)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Enter six thresholds between 0 and 50 kg.')));
+      return;
+    }
+    final points = _readAgPoints();
+    if (points == null) return;
+    if (points.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Add a start point and at least one target.')));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _resetPositionStats();
+      _agState = 'STARTING';
+      _agTarget = 0;
+      _agTargets = points.length - 1;
+      _agRemainingMm = null;
+      _agStartMm = null;
+      _agAssists = 0;
+      _agTotalAssists = 0;
+      _agDone = false;
+    });
+    try {
+      await BleLink.instance.startAssistedGame(
+        directionalThresholds: thresholds,
+        pointsCm: points,
+        assistPercent: _assistPercent,
+        speedFactor: _freeSpeed,
+        followBetweenAssists: _agFollow,
+      );
+      _beginLog('Assisted Game', {
+        'points': points,
+        'assistPercent': _assistPercent,
+        'follow': _agFollow,
+        'speed': _freeSpeed,
+        'thresholdsKg': thresholds,
+      });
+      if (!mounted) return;
+      setState(() { _running = true; _busy = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _busy = false; _agState = ''; });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not start Assisted Game: $e')));
+    }
+  }
+
+  Future<void> _stopAssistGame() async {
+    setState(() => _busy = true);
+    try {
+      await BleLink.instance.stopAssistedGame();
+      _endLog();
+      if (!mounted) return;
+      setState(() { _running = false; _busy = false; _agState = ''; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not stop Assisted Game: $e')));
+    }
+  }
+
+  // ------------------------------------------------------------
   // Session cart: start with the preset, run for a set time, then stop.
   // ------------------------------------------------------------
 
@@ -237,6 +374,15 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
   @override
   void dispose() {
     _autoTimer?.cancel();
+    if (_assistGame && _running) {
+      unawaited(BleLink.instance.stopAssistedGame().catchError((_) {}));
+    }
+    _agLineSub?.cancel();
+    for (final row in _agPoints) {
+      for (final c in row) {
+        c.dispose();
+      }
+    }
     // Leaving a session step while it runs stops it, with the same
     // commands as the Stop button.
     if (widget.preset != null && _running) {
@@ -362,7 +508,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
 
   /// Sends a new speed to the device while a mode is running.
   Future<void> _applyLiveSpeed() async {
-    if (!_running || _sendingSpeed) return;
+    if (!_running || _sendingSpeed || _assistGame) return;
     setState(() => _sendingSpeed = true);
     try {
       if (_motionFree) {
@@ -429,7 +575,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
             max: max,
             divisions: divisions,
             label: '${value.toStringAsFixed(motion ? 1 : 2)}x',
-            onChanged: (_busy || _homing)
+            onChanged: (_busy || _homing || (_assistGame && _running))
                 ? null
                 : (v) => setState(() {
                       if (motion) {
@@ -443,7 +589,9 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
           Text(
             motion
                 ? 'Play in Motion speed, 0.5 to 20. You can change it while running.'
-                : 'Movement speed, 0.5 to 2.0 (1.0 is normal). You can change it while running.',
+                : _assistGame
+                    ? 'Assistance speed, 0.5 to 2.0 (1.0 is normal). Set it before you start.'
+                    : 'Movement speed, 0.5 to 2.0 (1.0 is normal). You can change it while running.',
             style: TextStyle(fontSize: 12, color: Colors.grey.shade600, height: 1.4),
           ),
         ],
@@ -926,7 +1074,9 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
 
   bool get _locked => _running || _busy || _homing;
 
-  String get _modeName => _motionFree
+  String get _modeName => _assistGame
+      ? 'Assisted Game'
+      : _motionFree
       ? 'Play in Motion'
       : _restricted
           ? 'Restricted Free Mode'
@@ -997,13 +1147,14 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                 child: _modeButton(
                   title: 'Independent',
                   subtitle: 'No XYZ boundary',
-                  selected: !_restricted && !_motionFree,
+                  selected: !_restricted && !_motionFree && !_assistGame,
                   icon: Icons.all_inclusive_rounded,
                   onTap: _locked
                       ? null
                       : () => setState(() {
                             _restricted = false;
                             _motionFree = false;
+                            _assistGame = false;
                           }),
                 ),
               ),
@@ -1019,6 +1170,7 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                       : () => setState(() {
                             _restricted = true;
                             _motionFree = false;
+                            _assistGame = false;
                           }),
                 ),
               ),
@@ -1033,6 +1185,23 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                       ? null
                       : () => setState(() {
                             _motionFree = true;
+                            _restricted = false;
+                            _assistGame = false;
+                          }),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: _modeButton(
+                  title: 'Assisted Game',
+                  subtitle: 'Force-triggered assist',
+                  selected: _assistGame,
+                  icon: Icons.sports_esports_rounded,
+                  onTap: _locked
+                      ? null
+                      : () => setState(() {
+                            _assistGame = true;
+                            _motionFree = false;
                             _restricted = false;
                           }),
                 ),
@@ -1061,6 +1230,210 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
             const SizedBox(height: 16),
             _trajectoryPicker(),
           ],
+          if (_assistGame) ...[
+            const SizedBox(height: 16),
+            _assistGameSetup(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _assistGameSetup() {
+    final enabled = !_locked;
+    Widget coord(TextEditingController c, String axis) => Expanded(
+          child: TextField(
+            controller: c,
+            enabled: enabled,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+            decoration: InputDecoration(labelText: axis, suffixText: 'cm', isDense: true),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('TARGET POINTS',
+            style: TextStyle(
+                fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w700, color: AppColors.muted)),
+        const SizedBox(height: 8),
+        for (var i = 0; i < _agPoints.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 74,
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: i == 0 ? AppColors.mintSoft : AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                  child: Text(i == 0 ? 'Start' : 'Target $i',
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: i == 0 ? AppColors.mint : AppColors.primary)),
+                ),
+                const SizedBox(width: 10),
+                coord(_agPoints[i][0], 'X'),
+                const SizedBox(width: 8),
+                coord(_agPoints[i][1], 'Y'),
+                const SizedBox(width: 8),
+                coord(_agPoints[i][2], 'Z'),
+                IconButton(
+                  tooltip: 'Remove point',
+                  onPressed: !enabled || _agPoints.length <= 2
+                      ? null
+                      : () => setState(() {
+                            final row = _agPoints.removeAt(i);
+                            for (final c in row) {
+                              c.dispose();
+                            }
+                          }),
+                  icon: const Icon(Icons.remove_circle_outline_rounded),
+                  color: AppColors.danger,
+                ),
+              ],
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: !enabled || _agPoints.length >= 20
+                ? null
+                : () => setState(() {
+                      final last = _agPoints.last.map((c) => c.text).toList();
+                      _agPoints.add([for (final t in last) TextEditingController(text: t)]);
+                    }),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add target'),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            const Expanded(
+              child: Text('Assistance per trigger',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
+            ),
+            Text('${_assistPercent.round()} % of remaining',
+                style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+          ],
+        ),
+        Slider(
+          value: _assistPercent,
+          min: 5,
+          max: 50,
+          divisions: 9,
+          label: '${_assistPercent.round()} %',
+          onChanged: enabled ? (v) => setState(() => _assistPercent = v) : null,
+        ),
+        Row(
+          children: [
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Patient can move between assists',
+                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
+                  SizedBox(height: 2),
+                  Text(
+                      'On: the robot follows a lighter push along the line, slowly. Off: it holds still between assists.',
+                      style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Switch(
+              value: _agFollow,
+              onChanged: enabled ? (v) => setState(() => _agFollow = v) : null,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'The robot first moves to the start point. Each push past a threshold toward the target moves it that share of the distance left; the patient must relax before the next assist. It never goes past a target.',
+          style: TextStyle(fontSize: 12, color: AppColors.muted),
+        ),
+      ],
+    );
+  }
+
+  static const Map<String, String> _agStateLabels = {
+    'STARTING': 'Starting',
+    'POSITIONING': 'Moving to start point',
+    'WAIT_FOR_FORCE': 'Waiting for patient force',
+    'FORCE_TRIGGERED': 'Force detected',
+    'ASSIST_SEGMENT': 'Assisting',
+    'ASSISTANCE_COMPLETED': 'Assist complete',
+    'WAIT_FOR_FORCE_RELEASE': 'Relax to re-arm',
+    'DONE': 'All targets reached',
+  };
+
+  Widget _assistGameStatus() {
+    final label = _agDone ? 'All targets reached' : (_agStateLabels[_agState] ?? _agState);
+    final assisting = _agState == 'ASSIST_SEGMENT';
+    final color = _agDone
+        ? AppColors.success
+        : assisting
+            ? AppColors.primary
+            : _agState == 'WAIT_FOR_FORCE_RELEASE'
+                ? AppColors.warning
+                : AppColors.mint;
+    final start = _agStartMm;
+    final rem = _agRemainingMm;
+    final progress = (start != null && rem != null && start > 0)
+        ? (1 - rem / start).clamp(0.0, 1.0).toDouble()
+        : 0.0;
+    Widget stat(String value, String caption) => Expanded(
+          child: Column(
+            children: [
+              Text(value,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink)),
+              Text(caption, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+            ],
+          ),
+        );
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.07),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+        border: Border.all(color: color.withOpacity(0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(assisting ? Icons.bolt_rounded : Icons.sports_esports_rounded, color: color, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(label,
+                    style: TextStyle(fontWeight: FontWeight.w700, color: color, fontSize: 15)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.pill),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 8,
+              backgroundColor: Colors.white,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              stat(_agTargets == 0 ? '-' : '${_agTarget.clamp(0, _agTargets)}/$_agTargets', 'Target'),
+              stat(rem == null ? '-' : '${rem.toStringAsFixed(0)} mm', 'Remaining'),
+              stat('$_agAssists', 'Assists (target)'),
+              stat('$_agTotalAssists', 'Assists (total)'),
+            ],
+          ),
         ],
       ),
     );
@@ -1288,6 +1661,10 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                   axis('Z', _z, AppColors.warning),
                 ],
               ),
+              if (_assistGame && (_running || _agState.isNotEmpty)) ...[
+                const SizedBox(height: 16),
+                _assistGameStatus(),
+              ],
               const SizedBox(height: 16),
               const Text('MAXIMUM REACHED',
                   style: TextStyle(
@@ -1305,8 +1682,12 @@ class _FreeModeScreenState extends State<FreeModeScreen> {
                   onPressed: _busy || _homing
                       ? null
                       : _running
-                          ? (_motionFree ? _stopMotionFreeMode : _stopFreeMode)
-                          : (_motionFree ? _startMotionFreeMode : _startFreeMode),
+                          ? (_assistGame
+                              ? _stopAssistGame
+                              : _motionFree ? _stopMotionFreeMode : _stopFreeMode)
+                          : (_assistGame
+                              ? _startAssistGame
+                              : _motionFree ? _startMotionFreeMode : _startFreeMode),
                   icon: _busy
                       ? const SizedBox(
                           width: 20,
