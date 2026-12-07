@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../models/motion.dart';
+import '../models/robot_calibration.dart';
 
 /// Wraps the BLE connection + the Nordic-UART-style command protocol
 /// spoken by esp32_hx711_mega_ble.ino.
@@ -211,6 +213,8 @@ class BleLink {
     _rxChar = null;
     _txChar = null;
     _freeModeActive = false;
+    calibration.value = null;
+    homeSet = false;
     _connectionState.add(false);
   }
 
@@ -218,7 +222,17 @@ class BleLink {
   // LOW-LEVEL SEND / WAIT
   // ============================================================
 
+  /// Test seam: when set, commands go here instead of over BLE. Feed the
+  /// robot's replies back with [debugReceive].
+  @visibleForTesting
+  Future<void> Function(String command)? sendOverride;
+
+  @visibleForTesting
+  void debugReceive(String line) => _lines.add(line);
+
   Future<void> send(String command) async {
+    final override = sendOverride;
+    if (override != null) return override(command);
     if (_rxChar == null) throw Exception('Not connected to device.');
     await _rxChar!.write(command.codeUnits, withoutResponse: false);
   }
@@ -684,101 +698,233 @@ class BleLink {
   }
 
   // ============================================================
-  // GRAVITY LUT CALIBRATION
-  // Phone -> ESP: LUT_START
-  // ESP -> Phone: TARE_PENDING, TARE_DONE, GRAVITY_CAL_STARTED,
-  //               LUT_PROGRESS,<captured>,161,
-  //               GRAVITY_CAL_COMPLETE (or ERR:...)
-  // ESP handles the Mega CAL_POINT / CAL_ACK stop-and-wait handshake.
+  // ROBOT CALIBRATION
+  //
+  // Gravity LUT (one per attachment, saved on the tablet):
+  //   LUT_START                -> TARE_PENDING, TARE_DONE, GRAVITY_CAL_STARTED,
+  //                               LUT_PROGRESS,<n>,<total>..., GRAVITY_CAL_COMPLETE
+  //   LUT_INFO                 -> LUT_INFO,<valid>,<size>,<step>,<limit>,<patientCal>
+  //   LUT_GET,<start>,<count>  -> LUT_ROWS,<start>,<count>,<lc1>,<lc2>,<lc3>,...
+  //   LUT_LOAD_BEGIN           -> TARE_PENDING, TARE_DONE, LUT_LOAD_READY
+  //   LUT_ROWS,<start>,<count>,<values>  -> LUT_ROWS_OK,<start>,<count>
+  //   LUT_LOAD_END             -> LUT_LOADED
+  // Patient reference (robot at the limb's start position, Z level):
+  //   PATIENT_CALIBRATE        -> PATIENT_CAL_PENDING, PATIENT_CAL_PROGRESS,<n>,<total>...,
+  //                               PATIENT_CALIBRATION_DONE
+  // Positioning (absolute XYZ cm, HOME = 30,0,0):
+  //   MOVE_HOME | MOVE_XYZ,x,y,z -> MOVE_STARTED, MOVE_DONE ;  MOVE_STOP -> MOVE_STOPPED
+  // Any step can answer ERR:<code> instead.
   // ============================================================
+
+  /// Rows per LUT_GET / LUT_ROWS line. Must not exceed the firmware's
+  /// LUT_TRANSFER_MAX_ROWS (5).
+  static const int lutRowsPerPacket = 5;
+  static const int _transferRetries = 3;
+
+  /// Calibration done in this connection. Cleared on disconnect, because a
+  /// power cycle of the robot loses it.
+  final ValueNotifier<RobotCalibrationStatus?> calibration = ValueNotifier(null);
+
+  Future<RobotLutInfo> readLutInfo() async {
+    final line = await _request(
+      'LUT_INFO',
+      (l) => l.startsWith('LUT_INFO,'),
+      timeout: const Duration(seconds: 5),
+    );
+    final info = RobotLutInfo.parse(line);
+    if (info == null) throw RobotCommandException('ERR:BAD_LUT_INFO');
+    return info;
+  }
+
+  /// Records a new gravity LUT live: the ESP tares at HOME, the Mega sweeps
+  /// the linkage and the ESP captures [GravityLut.defaultSize] rows.
   Future<void> startGravityLutCalibration({
     void Function(int captured, int total)? onProgress,
     void Function(String status)? onStatus,
     Duration timeout = const Duration(minutes: 12),
   }) async {
-    final completer = Completer<String>();
-    late final StreamSubscription<String> subscription;
-
-    subscription = lines.listen((line) {
-      if (line == 'TARE_PENDING' ||
-          line == 'TARE_DONE' ||
-          line == 'GRAVITY_CAL_STARTED') {
-        onStatus?.call(line);
-        return;
-      }
-
-      if (line.startsWith('LUT_PROGRESS,')) {
-        final parts = line.split(',');
-        if (parts.length >= 3) {
-          final captured = int.tryParse(parts[1]) ?? 0;
-          final total = int.tryParse(parts[2]) ?? 161;
-          onProgress?.call(captured, total);
+    await _runStreamed(
+      'LUT_START',
+      done: (l) => l == 'GRAVITY_CAL_COMPLETE',
+      timeout: timeout,
+      onLine: (line) {
+        if (line == 'TARE_PENDING' || line == 'TARE_DONE' || line == 'GRAVITY_CAL_STARTED') {
+          onStatus?.call(line);
+        } else if (line.startsWith('LUT_PROGRESS,')) {
+          final p = line.split(',');
+          if (p.length >= 3) {
+            onProgress?.call(int.tryParse(p[1]) ?? 0, int.tryParse(p[2]) ?? GravityLut.defaultSize);
+          }
         }
-        return;
-      }
-
-      if (line == 'GRAVITY_CAL_COMPLETE' || line.startsWith('ERR:')) {
-        if (!completer.isCompleted) completer.complete(line);
-      }
-    });
-
-    try {
-      await send('LUT_START');
-      final result = await completer.future.timeout(timeout);
-      if (result.startsWith('ERR:')) {
-        throw Exception('Gravity LUT calibration failed: $result');
-      }
-    } finally {
-      await subscription.cancel();
-    }
+      },
+    );
   }
 
-  // ============================================================
-  // PATIENT REFERENCE CALIBRATION
-  // Patient must remain naturally supported and still at HOME.
-  // ESP gathers 20 fresh synchronized HX711 samples in loop context.
-  // Phone -> ESP: PATIENT_CALIBRATE
-  // ESP -> Phone: PATIENT_CAL_PENDING, PATIENT_CAL_PROGRESS,n,20,
-  //               PATIENT_CALIBRATION_DONE (or ERR:...)
-  // ============================================================
+  /// Reads the LUT now held by the robot, [lutRowsPerPacket] rows at a time.
+  Future<List<List<double>>> downloadGravityLut({
+    required int size,
+    void Function(int received, int total)? onProgress,
+  }) async {
+    final rows = <List<double>>[];
+    for (var start = 0; start < size; start += lutRowsPerPacket) {
+      final count = math.min(lutRowsPerPacket, size - start);
+      final line = await _withRetry(() => _request(
+            'LUT_GET,$start,$count',
+            (l) => l.startsWith('LUT_ROWS,$start,$count,'),
+            timeout: const Duration(seconds: 4),
+          ));
+      rows.addAll(_parseLutRows(line, start: start, count: count));
+      onProgress?.call(rows.length, size);
+    }
+    return rows;
+  }
+
+  /// Sends a saved LUT back to the robot. The ESP first tares the load
+  /// cells at HOME, so the attachment must be empty and still.
+  Future<void> uploadGravityLut(
+    List<List<double>> rows, {
+    void Function(int sent, int total)? onProgress,
+    void Function(String status)? onStatus,
+  }) async {
+    final error = GravityLut.validateRows(rows, expectedSize: rows.length);
+    if (error != null || rows.isEmpty) throw ArgumentError('Invalid gravity LUT: ${error ?? 'empty'}');
+
+    await _runStreamed(
+      'LUT_LOAD_BEGIN',
+      done: (l) => l == 'LUT_LOAD_READY',
+      timeout: const Duration(seconds: 20),
+      onLine: (line) {
+        if (line == 'TARE_PENDING' || line == 'TARE_DONE') onStatus?.call(line);
+      },
+    );
+
+    for (var start = 0; start < rows.length; start += lutRowsPerPacket) {
+      final count = math.min(lutRowsPerPacket, rows.length - start);
+      final values = rows
+          .sublist(start, start + count)
+          .expand((r) => r)
+          .map((v) => v.toStringAsFixed(4))
+          .join(',');
+      await _withRetry(() => _request(
+            'LUT_ROWS,$start,$count,$values',
+            (l) => l == 'LUT_ROWS_OK,$start,$count',
+            timeout: const Duration(seconds: 4),
+          ));
+      onProgress?.call(start + count, rows.length);
+    }
+
+    await _request('LUT_LOAD_END', (l) => l == 'LUT_LOADED', timeout: const Duration(seconds: 5));
+  }
+
+  /// Records the patient's limb weight with the robot level at the limb's
+  /// start position. The patient must stay relaxed and still.
   Future<void> startPatientCalibration({
     void Function(int captured, int total)? onProgress,
     void Function(String status)? onStatus,
     Duration timeout = const Duration(seconds: 45),
   }) async {
-    final completer = Completer<String>();
-    late final StreamSubscription<String> subscription;
-
-    subscription = lines.listen((line) {
-      if (line == 'PATIENT_CAL_PENDING') {
-        onStatus?.call(line);
-        return;
-      }
-
-      if (line.startsWith('PATIENT_CAL_PROGRESS,')) {
-        final parts = line.split(',');
-        if (parts.length >= 3) {
-          final captured = int.tryParse(parts[1]) ?? 0;
-          final total = int.tryParse(parts[2]) ?? 20;
-          onProgress?.call(captured, total);
+    await _runStreamed(
+      'PATIENT_CALIBRATE',
+      done: (l) => l == 'PATIENT_CALIBRATION_DONE',
+      timeout: timeout,
+      onLine: (line) {
+        if (line == 'PATIENT_CAL_PENDING') {
+          onStatus?.call(line);
+        } else if (line.startsWith('PATIENT_CAL_PROGRESS,')) {
+          final p = line.split(',');
+          if (p.length >= 3) onProgress?.call(int.tryParse(p[1]) ?? 0, int.tryParse(p[2]) ?? 20);
         }
-        return;
-      }
+      },
+    );
+  }
 
-      if (line == 'PATIENT_CALIBRATION_DONE' || line.startsWith('ERR:')) {
-        if (!completer.isCompleted) completer.complete(line);
+  /// Drives the robot back to the HOME pose (motor steps 0, 0, 0).
+  Future<void> moveHome({Duration timeout = const Duration(seconds: 120)}) =>
+      _move('MOVE_HOME', timeout);
+
+  /// Drives the robot to an absolute XYZ position in cm (HOME = 30, 0, 0).
+  Future<void> moveTo(RobotPosition p, {Duration timeout = const Duration(seconds: 120)}) => _move(
+        'MOVE_XYZ,${p.x.toStringAsFixed(2)},${p.y.toStringAsFixed(2)},${p.z.toStringAsFixed(2)}',
+        timeout,
+      );
+
+  /// Stops a MOVE_HOME / MOVE_XYZ in progress. Safe to call at any time.
+  Future<void> stopMove() async {
+    if (_rxChar == null) return;
+    try {
+      await send('MOVE_STOP');
+    } catch (e) {
+      debugPrint('BleLink: MOVE_STOP failed: $e');
+    }
+  }
+
+  Future<void> _move(String command, Duration timeout) async {
+    try {
+      final line = await _request(command, (l) => l == 'MOVE_DONE' || l == 'MOVE_STOPPED', timeout: timeout);
+      if (line == 'MOVE_STOPPED') throw RobotCommandException('ERR:MOVE_STOPPED');
+    } on TimeoutException {
+      await stopMove();
+      rethrow;
+    }
+  }
+
+  /// Sends [command] and returns the first line that [accept]s, or throws a
+  /// [RobotCommandException] when the robot answers ERR:...
+  Future<String> _request(
+    String command,
+    bool Function(String line) accept, {
+    required Duration timeout,
+  }) async {
+    final line = await sendAndWait(command, (l) => accept(l) || l.startsWith('ERR:'), timeout: timeout);
+    if (line.startsWith('ERR:')) throw RobotCommandException(line);
+    return line;
+  }
+
+  /// Sends [command], passes every line to [onLine] until [done] matches,
+  /// and throws on ERR:... or timeout.
+  Future<void> _runStreamed(
+    String command, {
+    required bool Function(String line) done,
+    required Duration timeout,
+    void Function(String line)? onLine,
+  }) async {
+    final completer = Completer<String>();
+    final subscription = lines.listen((line) {
+      if (completer.isCompleted) return;
+      if (done(line) || line.startsWith('ERR:')) {
+        completer.complete(line);
+      } else {
+        onLine?.call(line);
       }
     });
-
     try {
-      await send('PATIENT_CALIBRATE');
+      await send(command);
       final result = await completer.future.timeout(timeout);
-      if (result.startsWith('ERR:')) {
-        throw Exception('Patient calibration failed: $result');
-      }
+      if (result.startsWith('ERR:')) throw RobotCommandException(result);
     } finally {
       await subscription.cancel();
     }
+  }
+
+  Future<T> _withRetry<T>(Future<T> Function() action) async {
+    for (var attempt = 1;; attempt++) {
+      try {
+        return await action();
+      } on TimeoutException {
+        if (attempt >= _transferRetries) rethrow;
+      }
+    }
+  }
+
+  static List<List<double>> _parseLutRows(String line, {required int start, required int count}) {
+    final p = line.split(',');
+    // LUT_ROWS, start, count, then count * 3 values.
+    if (p.length != 3 + count * 3) throw RobotCommandException('ERR:LUT_ROWS_FORMAT');
+    final values = p.skip(3).map((v) => double.tryParse(v.trim())).toList();
+    if (values.any((v) => v == null || !v.isFinite)) throw RobotCommandException('ERR:LUT_ROWS_FORMAT');
+    return [
+      for (var r = 0; r < count; r++) [values[r * 3]!, values[r * 3 + 1]!, values[r * 3 + 2]!],
+    ];
   }
 
   Future<void> stopStrengthTest() async {
@@ -851,15 +997,20 @@ class BleLink {
   // in the exact order received.
   // ============================================================
 
-  Future<void> home() async {
+  /// True once HOME has been set in this connection. The robot then knows
+  /// where it is, so later steps use MOVE_HOME instead of setting HOME again.
+  bool homeSet = false;
+
+  /// Sets the robot's current pose as HOME (no motion). Only valid when the
+  /// robot is physically at HOME.
+  Future<void> home({Duration timeout = const Duration(seconds: 70)}) async {
     final line = await sendAndWait(
       'HOME',
       (l) => l == 'OK' || l.startsWith('ERR:'),
-      timeout: const Duration(seconds: 10),
+      timeout: timeout,
     );
-    if (line.startsWith('ERR:')) {
-      throw Exception('ESP rejected Home: $line');
-    }
+    if (line.startsWith('ERR:')) throw RobotCommandException(line);
+    homeSet = true;
   }
 
   Future<void> startTrajectory(
@@ -940,4 +1091,34 @@ class BleLink {
     }
   }
 
+}
+
+/// An ERR:... reply from the robot, with a message a therapist can act on.
+class RobotCommandException implements Exception {
+  RobotCommandException(this.code);
+
+  /// The raw reply, e.g. ERR:NOT_AT_HOME.
+  final String code;
+
+  String get message => switch (code) {
+        'ERR:BUSY' || 'ERR:MOVE_BUSY' || 'ERR:MEGA_BUSY' =>
+          'The robot is busy with another mode. Stop it and try again.',
+        'ERR:NOT_AT_HOME' => 'The robot is not at HOME. Move it to HOME first.',
+        'ERR:Z_NOT_LEVEL' => 'The robot arm is not level (Z must be 0) for patient calibration.',
+        'ERR:HX711_NOT_READY' => 'The load cells are not responding. Check their cables and power.',
+        'ERR:LINKAGE_LUT_REQUIRED' => 'Load or record a gravity LUT before patient calibration.',
+        'ERR:LUT_INCOMPLETE' => 'The gravity LUT is incomplete. Load or record it again.',
+        'ERR:LUT_NOT_VALID' => 'The robot has no gravity LUT to download.',
+        'ERR:CALIBRATION' || 'ERR:CAL_CAPTURE_TIMEOUT' =>
+          'The gravity sweep stopped before it finished. Try recording again.',
+        'ERR:MOVE_LIMIT' || 'ERR:MOVE_KINEMATICS' =>
+          'That start position is outside the robot\'s reach. Check the X, Y, Z values.',
+        'ERR:MOVE_TIMEOUT' => 'The robot did not reach the position in time.',
+        'ERR:MOVE_STOPPED' => 'The move was stopped.',
+        'ERR:PATIENT_CALIBRATION_FAILED' => 'Patient calibration failed. Try again.',
+        _ => 'The robot replied $code.',
+      };
+
+  @override
+  String toString() => message;
 }

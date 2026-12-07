@@ -4,7 +4,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
+import '../models/robot_calibration.dart';
 import '../services/ble_link.dart';
+import '../services/calibration_controller.dart';
+import '../widgets/calibration_sheet.dart';
 import 'dashboard_screen.dart';
 import 'free_mode_screen.dart';
 import '../theme/app_theme.dart';
@@ -57,7 +60,6 @@ class _BluetoothScreenState extends State<BluetoothScreen>
   bool connected = false;
   bool homeCompleted = false;
   bool calibrationCompleted = false;
-  bool gravityLutCompleted = false;
 
   String? connectedDeviceName;
   String? scanError;
@@ -75,7 +77,17 @@ class _BluetoothScreenState extends State<BluetoothScreen>
     );
 
     animationController.forward();
-    _startScan();
+
+    // Coming back here with the robot still connected (e.g. a new patient
+    // from Patient Management): keep the connection, never scan again.
+    final link = BleLink.instance;
+    if (link.isConnected) {
+      connected = true;
+      connectedDeviceName = link.deviceName;
+      homeCompleted = link.homeSet;
+    } else {
+      _startScan();
+    }
   }
 
   @override
@@ -433,11 +445,7 @@ class _BluetoothScreenState extends State<BluetoothScreen>
                           });
 
                           try {
-                            await BleLink.instance.sendAndWait(
-                              'HOME',
-                              (line) => line.trim() == 'OK',
-                              timeout: const Duration(seconds: 70),
-                            );
+                            await BleLink.instance.home();
 
                             if (dialogContext.mounted) {
                               Navigator.of(dialogContext).pop();
@@ -512,7 +520,7 @@ class _BluetoothScreenState extends State<BluetoothScreen>
   }
 
   // ------------------------------------------------------------
-  // GRAVITY LUT + PATIENT CALIBRATION
+  // CALIBRATION (gravity LUT + start position + patient)
   // ------------------------------------------------------------
 
   Future<void> _startCalibration() async {
@@ -528,229 +536,22 @@ class _BluetoothScreenState extends State<BluetoothScreen>
 
     if (!_validateConfiguration()) return;
 
-    bool lutRunning = false;
-    bool lutCompleted = gravityLutCompleted;
-    bool patientRunning = false;
-    int lutCaptured = 0;
-    int lutTotal = 161;
-    int patientCaptured = 0;
-    int patientTotal = 20;
-    String statusMessage = 'Keep the device at HOME. Remove external force before starting the gravity calibration.';
-    String? calibrationError;
-
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final busy = lutRunning || patientRunning;
-            final progress = lutCompleted
-                ? (patientCaptured / patientTotal).clamp(0.0, 1.0)
-                : (lutCaptured / lutTotal).clamp(0.0, 1.0);
-
-            return PopScope(
-              canPop: !busy,
-              child: AlertDialog(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircleAvatar(
-                      radius: 36,
-                      backgroundColor: AppColors.primarySoft,
-                      child: Icon(
-                        busy ? Icons.sync : Icons.tune_rounded,
-                        color: primaryBlue,
-                        size: 36,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      lutCompleted
-                          ? (patientRunning ? 'Patient Calibration' : 'Gravity LUT Completed')
-                          : (lutRunning ? 'Gravity LUT Calibration' : 'Device Calibration'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: darkBlue,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      lutCompleted
-                          ? (patientRunning
-                              ? statusMessage
-                              : 'Support the patient’s hand or leg naturally at HOME. Ask the patient to remain relaxed and still while 20 fresh load-cell samples are collected.')
-                          : statusMessage,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        height: 1.45,
-                        color: Colors.blueGrey.shade600,
-                      ),
-                    ),
-                    if (busy || lutCompleted) ...[
-                      const SizedBox(height: 20),
-                      LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 7,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      const SizedBox(height: 9),
-                      Text(
-                        lutCompleted
-                            ? 'Patient samples: $patientCaptured / $patientTotal'
-                            : 'LUT points: $lutCaptured / $lutTotal',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                    if (lutCompleted && !patientRunning) ...[
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Gravity compensation is ready. Continue with patient reference calibration.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.green,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                    if (calibrationError != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        calibrationError!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.red),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 49,
-                      child: ElevatedButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                setDialogState(() => calibrationError = null);
-
-                                if (!lutCompleted) {
-                                  setDialogState(() {
-                                    lutRunning = true;
-                                    lutCaptured = 0;
-                                    statusMessage = 'Taring the three load cells, then capturing 161 gravity LUT positions. Please keep the mechanism clear and do not apply force.';
-                                  });
-                                  try {
-                                    await BleLink.instance.startGravityLutCalibration(
-                                      onStatus: (status) {
-                                        if (!dialogContext.mounted) return;
-                                        setDialogState(() {
-                                          statusMessage = switch (status) {
-                                            'TARE_PENDING' => 'Preparing load-cell tare...',
-                                            'TARE_DONE' => 'Tare complete. Starting the gravity sweep...',
-                                            'GRAVITY_CAL_STARTED' => 'Capturing gravity compensation points. Please wait...',
-                                            _ => status,
-                                          };
-                                        });
-                                      },
-                                      onProgress: (captured, total) {
-                                        if (!dialogContext.mounted) return;
-                                        setDialogState(() {
-                                          lutCaptured = captured;
-                                          lutTotal = total;
-                                        });
-                                      },
-                                    );
-
-                                    if (!dialogContext.mounted) return;
-                                    if (mounted) {
-                                      setState(() => gravityLutCompleted = true);
-                                    }
-                                    setDialogState(() {
-                                      lutRunning = false;
-                                      lutCompleted = true;
-                                      lutCaptured = lutTotal;
-                                      statusMessage = 'Gravity LUT calibration completed.';
-                                    });
-                                  } catch (e) {
-                                    if (!dialogContext.mounted) return;
-                                    setDialogState(() {
-                                      lutRunning = false;
-                                      calibrationError = e.toString();
-                                    });
-                                  }
-                                } else {
-                                  setDialogState(() {
-                                    patientRunning = true;
-                                    patientCaptured = 0;
-                                  });
-                                  try {
-                                    await BleLink.instance.startPatientCalibration(
-                                      onStatus: (status) {
-                                        if (!dialogContext.mounted) return;
-                                        setDialogState(() {
-                                          statusMessage = status == 'PATIENT_CAL_PENDING'
-                                              ? 'Collecting fresh synchronized patient reference samples...'
-                                              : status;
-                                        });
-                                      },
-                                      onProgress: (captured, total) {
-                                        if (!dialogContext.mounted) return;
-                                        setDialogState(() {
-                                          patientCaptured = captured;
-                                          patientTotal = total;
-                                        });
-                                      },
-                                    );
-
-                                    if (!dialogContext.mounted) return;
-                                    setDialogState(() {
-                                      patientRunning = false;
-                                      patientCaptured = patientTotal;
-                                    });
-                                    if (mounted) {
-                                      setState(() {
-                                        calibrationCompleted = true;
-                                      });
-                                    }
-                                    Navigator.of(dialogContext).pop();
-                                    if (mounted) {
-                                      _showMessage('Gravity LUT and patient calibration completed.', success: true);
-                                      _openDashboard();
-                                    }
-                                  } catch (e) {
-                                    if (!dialogContext.mounted) return;
-                                    setDialogState(() {
-                                      patientRunning = false;
-                                      calibrationError = e.toString();
-                                    });
-                                  }
-                                }
-                              },
-                        icon: Icon(lutCompleted ? Icons.person_pin_circle_outlined : Icons.tune),
-                        label: Text(
-                          busy
-                              ? 'PLEASE WAIT...'
-                              : (lutCompleted ? 'START PATIENT CALIBRATION' : 'START LUT CALIBRATION'),
-                        ),
-                      ),
-                    ),
-                    if (!busy)
-                      TextButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        child: const Text('CLOSE'),
-                      ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+    final status = await showCalibrationSheet(
+      context,
+      mode: CalibrationMode.initialSetup,
+      patientName: widget.patientName,
+      initialLimb: Limb.fromLabel(patientLimb),
+      initialSide: patientSide,
     );
+    if (status == null || !mounted) return;
+
+    setState(() {
+      calibrationCompleted = true;
+      patientLimb = status.limb.label;
+      patientSide = status.side ?? patientSide;
+    });
+    _showMessage('Robot calibrated for the ${status.limb.label.toLowerCase()}.', success: true);
+    _openDashboard();
   }
 
   // ------------------------------------------------------------
@@ -813,176 +614,9 @@ class _BluetoothScreenState extends State<BluetoothScreen>
   // UI HELPERS
   // ------------------------------------------------------------
 
-  Widget _sectionTitle(String title, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, color: primaryBlue, size: 21),
-        const SizedBox(width: 9),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: darkBlue,
-          ),
-        ),
-      ],
-    );
-  }
 
-  Widget _statusIcon(bool completed) {
-    return Icon(
-      completed ? Icons.check_circle : Icons.radio_button_unchecked,
-      color: completed ? AppColors.success : AppColors.faint,
-      size: 23,
-    );
-  }
 
-  Widget _stepCard({
-    required int number,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool completed,
-    required VoidCallback onTap,
-    String action = 'OPEN',
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(17),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 11),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(
-            color: completed
-                ? AppColors.success.withOpacity(0.25)
-                : AppColors.border,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.025),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: Color(0xFFE6F2FF),
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                '$number',
-                style: const TextStyle(
-                  color: primaryBlue,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: AppColors.primarySoft,
-              child: Icon(icon, color: primaryBlue),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: darkBlue,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.blueGrey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            if (completed)
-              _statusIcon(true)
-            else
-              TextButton(
-                onPressed: onTap,
-                child: Text(
-                  action,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 
-  Widget _choiceButton({
-    required String title,
-    required String value,
-    required String? selectedValue,
-    required IconData icon,
-    required ValueChanged<String> onSelected,
-  }) {
-    final selected = value == selectedValue;
-
-    return Expanded(
-      child: InkWell(
-        onTap: () => onSelected(value),
-        borderRadius: BorderRadius.circular(11),
-        child: Container(
-          height: 45,
-          decoration: BoxDecoration(
-            color: selected ? primaryBlue : Colors.white,
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(
-              color: selected
-                  ? primaryBlue
-                  : AppColors.border,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: selected ? Colors.white : primaryBlue,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                title,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : darkBlue,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   Widget _limitInput({
     required String axis,
@@ -1051,127 +685,6 @@ class _BluetoothScreenState extends State<BluetoothScreen>
     );
   }
 
-  Widget _patientConfiguration() {
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: primaryBlue),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionTitle(
-            'Patient Configuration',
-            Icons.tune_rounded,
-          ),
-          const SizedBox(height: 7),
-          Text(
-            'Select side, limb and set extreme limits.',
-            style: TextStyle(
-              fontSize: 11,
-              color: Colors.blueGrey.shade600,
-            ),
-          ),
-          const SizedBox(height: 15),
-          const Text(
-            'Patient Side *',
-            style: TextStyle(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              _choiceButton(
-                title: 'Left',
-                value: 'Left',
-                selectedValue: patientSide,
-                icon: Icons.back_hand_outlined,
-                onSelected: (value) {
-                  setState(() => patientSide = value);
-                },
-              ),
-              const SizedBox(width: 8),
-              _choiceButton(
-                title: 'Right',
-                value: 'Right',
-                selectedValue: patientSide,
-                icon: Icons.back_hand_outlined,
-                onSelected: (value) {
-                  setState(() => patientSide = value);
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 15),
-          const Text(
-            'Patient Limb *',
-            style: TextStyle(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              _choiceButton(
-                title: 'Arm',
-                value: 'Arm',
-                selectedValue: patientLimb,
-                icon: Icons.accessibility_new,
-                onSelected: (value) {
-                  setState(() => patientLimb = value);
-                },
-              ),
-              const SizedBox(width: 8),
-              _choiceButton(
-                title: 'Leg',
-                value: 'Leg',
-                selectedValue: patientLimb,
-                icon: Icons.directions_walk,
-                onSelected: (value) {
-                  setState(() => patientLimb = value);
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 15),
-          const Text(
-            'Extreme Limits (cm) *',
-            style: TextStyle(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _limitInput(
-                axis: 'X',
-                minController: xMinController,
-                maxController: xMaxController,
-              ),
-              const SizedBox(width: 7),
-              _limitInput(
-                axis: 'Y',
-                minController: yMinController,
-                maxController: yMaxController,
-              ),
-              const SizedBox(width: 7),
-              _limitInput(
-                axis: 'Z',
-                minController: zMinController,
-                maxController: zMaxController,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'These limits are currently stored in this app session; firmware enforcement is not configured.',
-            style: TextStyle(
-              fontSize: 10,
-              color: Colors.orange.shade800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   // ------------------------------------------------------------
   // MAIN SCREEN

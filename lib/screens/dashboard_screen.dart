@@ -5,14 +5,19 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../models/motion.dart';
+import '../models/robot_calibration.dart';
 import '../models/session_plan.dart';
 import '../services/ble_link.dart';
+import '../services/calibration_controller.dart';
 import '../services/motion_storage.dart';
 import '../services/patient_store.dart';
 import '../services/session_log.dart';
 import '../services/unity_position_link.dart';
 import '../theme/app_theme.dart';
+import '../widgets/calibration_sheet.dart';
 import '../widgets/motion_session_ui.dart';
+import '../widgets/patient_picker_dialog.dart';
+import 'bluetooth_screen.dart';
 import 'elastic_test_screen.dart';
 import 'free_mode_screen.dart';
 import 'home_screen.dart';
@@ -210,15 +215,86 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (_section != _Section.sessions) _go(_Section.sessions);
   }
 
-  void _changePatient() {
+  /// Closes any single mode that is open, so the robot is free for a
+  /// calibration move.
+  void _closeQuickMode() {
+    _nav.currentState?.popUntil((r) => r.isFirst);
+    if (_quick != _Quick.none) _update(() => _quick = _Quick.none);
+  }
+
+  /// Picks the next patient while Therabot stays connected, then runs
+  /// HOME, limb + LUT, start position and patient calibration.
+  Future<void> _changePatient() async {
     if (_running) {
       _snack('Stop the session before changing patient.');
       return;
     }
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => HomeScreen(therapistName: widget.therapistName)),
-      (_) => false,
+    final current = PatientStore.instance.activePatient.value;
+    final next = await showPatientPicker(context, currentPatientId: current?.id);
+    if (next == null || !mounted) return;
+
+    final updated = next.copyWith(lastSessionAt: DateTime.now());
+
+    if (!BleLink.instance.isConnected) {
+      // Nothing to keep: set the robot up from scratch for this patient.
+      await PatientStore.instance.updatePatient(updated);
+      PatientStore.instance.setActivePatient(updated);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(
+        builder: (_) => BluetoothScreen(
+          therapistName: widget.therapistName,
+          patientName: updated.name,
+          patientId: updated.id,
+        ),
+      ));
+      return;
+    }
+
+    _closeQuickMode();
+    final status = await showCalibrationSheet(
+      context,
+      mode: CalibrationMode.changePatient,
+      patientName: updated.name,
+      initialSide: updated.affectedSide.isEmpty ? null : _sideFrom(updated.affectedSide),
     );
+    if (status == null || !mounted) return;
+
+    await PatientStore.instance.updatePatient(updated);
+    PatientStore.instance.setActivePatient(updated);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => DashboardScreen(patientName: updated.name, therapistName: widget.therapistName),
+    ));
+  }
+
+  static String? _sideFrom(String affectedSide) {
+    final v = affectedSide.toLowerCase();
+    if (v.contains('left')) return 'Left';
+    if (v.contains('right')) return 'Right';
+    return null;
+  }
+
+  /// Runs patient calibration again for the same patient, at any time
+  /// outside a running session.
+  Future<void> _recalibrate() async {
+    if (_running) {
+      _snack('Stop the session before recalibrating.');
+      return;
+    }
+    if (!BleLink.instance.isConnected) {
+      _snack('Connect Therabot first.');
+      return;
+    }
+    _closeQuickMode();
+    final status = await showCalibrationSheet(
+      context,
+      mode: CalibrationMode.recalibrate,
+      patientName: widget.patientName,
+    );
+    if (status != null && mounted) {
+      _update(() {});
+      _snack('Patient recalibrated (${status.limb.label}).');
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -628,6 +704,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
         const SizedBox(width: 12),
+        if (connected) ...[
+          _recalibrateButton(),
+          const SizedBox(width: 10),
+        ],
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
           decoration: BoxDecoration(
@@ -648,12 +728,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
               const SizedBox(width: 9),
-              Text(connected ? 'Therabot' : 'Not connected',
-                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15)),
+              ValueListenableBuilder<RobotCalibrationStatus?>(
+                valueListenable: BleLink.instance.calibration,
+                builder: (context, cal, _) => Text(
+                  !connected ? 'Not connected' : (cal == null ? 'Therabot' : 'Therabot · ${cal.limb.label}'),
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 15),
+                ),
+              ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _recalibrateButton() {
+    final narrow = MediaQuery.sizeOf(context).width < 1000;
+    const style = TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 14);
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.pill));
+    if (narrow) {
+      return Tooltip(
+        message: 'Recalibrate patient',
+        child: OutlinedButton(
+          onPressed: _recalibrate,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            side: const BorderSide(color: AppColors.border),
+            shape: shape,
+            padding: const EdgeInsets.all(12),
+            minimumSize: const Size(46, 46),
+          ),
+          child: const Icon(Icons.tune_rounded, size: 20),
+        ),
+      );
+    }
+    return OutlinedButton.icon(
+      onPressed: _recalibrate,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.white,
+        side: const BorderSide(color: AppColors.border),
+        shape: shape,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        textStyle: style,
+      ),
+      icon: const Icon(Icons.tune_rounded, size: 19),
+      label: const Text('Recalibrate'),
     );
   }
 
